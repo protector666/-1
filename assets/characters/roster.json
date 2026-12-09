@@ -1,0 +1,6 @@
+[
+{"id":"random_walker","name":"漫步豆","color":"#f596ab","tag":"随机游走","number":"01"},
+{"id":"space_maximizer","name":"拓荒豆","color":"#68d9bf","tag":"领地搜索","number":"02"},
+{"id":"island_cutter","name":"截岛豆","color":"#ffba65","tag":"主动截击","number":"03"},
+{"id":"edge_conserver","name":"贴边豆","color":"#ab9bfa","tag":"边缘慢跳","number":"04"}
+]

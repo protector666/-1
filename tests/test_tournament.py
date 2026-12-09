@@ -1,0 +1,104 @@
+import gzip
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from core.adapters.bot_process import BotProcess
+from core.registry import ROOT, discover, entrants, game_module, new_game, read_json
+from core.runner.tournament import match
+from core.scoring.ratings import score
+
+
+def test_scaffold_and_registry(tmp_path):
+    folder=new_game("puzzle","tile-test","测试",tmp_path)
+    assert discover(tmp_path)["tile-test"][1]["status"]=="draft"
+    assert (folder/"RULES.md").exists()
+    with pytest.raises(ValueError):
+        new_game("other","tile-test","重复",tmp_path)
+    with pytest.raises(ValueError):
+        new_game("../escape","other","无效",tmp_path)
+
+
+def test_new_game_cli(tmp_path):
+    import shutil
+    shutil.copytree(ROOT/"core", tmp_path/"core")
+    cmd=[sys.executable,"-m","core.cli","new-game","--id","sample","--category","arcade","--name","Demo"]
+    subprocess.run(cmd,cwd=tmp_path,check=True,capture_output=True)
+    assert discover(tmp_path)["sample"][1]["name"]=="Demo"
+
+
+def probe(tmp_path, body):
+    script=tmp_path/"bot.py"
+    script.write_text("import sys,time\nprint('{\"ready\":1}',flush=True)\nfor line in sys.stdin:\n    "+body+"\n",encoding="utf-8")
+    return BotProcess(tmp_path,{"command":["{python}","-u","bot.py"]},timeout=.05)
+
+
+def test_timeout_drops_late_responses(tmp_path):
+    bot=probe(tmp_path,"time.sleep(.22); print('{}',flush=True)")
+    try:
+        errors=[bot.decide({})[1] for _ in range(3)]
+        assert errors==["timeout","timeout","timeout_limit"]
+        assert bot.process is None
+    finally:
+        bot.close()
+
+
+@pytest.mark.parametrize(("body","reason"),[("sys.exit(1)","process_error"),
+                                          ("print('bad-json',flush=True)","invalid_json")])
+def test_crash_and_invalid_json(tmp_path,body,reason):
+    bot=probe(tmp_path,body)
+    try:
+        assert bot.decide({})==({"type":"STAY"},reason)
+    finally:
+        bot.close()
+
+
+def test_real_bot_full_replay_reproduces():
+    folder,info=discover()["hex-a-gone"]
+    roster={meta["id"]:(p,meta) for p,meta in entrants(folder)}
+    order=sorted(roster)[:4]
+    module=game_module(info)
+    def play():
+        return match(module,roster,info["id"],info["version"],77,order,1)
+    first=play()
+    assert first==play()
+    stats,replay=first
+    assert not stats["faults"]
+    assert len(replay["frames"])==replay["ticks"]+1
+
+
+def test_bundled_season_integrity():
+    folder,_=discover()["hex-a-gone"]
+    from core.runner.tournament import current
+    archive=current(folder)
+    season=read_json(archive/"season.json")
+    with gzip.open(archive/"games.jsonl.gz","rt",encoding="utf-8") as stream:
+        records=[json.loads(line) for line in stream]
+    assert len(records)==season["matches"] and read_json(archive/"leaderboard.json")==score(records)
+    n=len(season["bots"])
+    for i,record in enumerate(records):
+        assert record["seed"]==season["baseSeed"]+i//n
+        assert record["seats"][0]==season["bots"][i%n]["id"]
+    for pick in read_json(archive/"replays.json"):
+        replay=read_json(archive/"replays"/(pick["id"]+".json"))
+        assert replay["marks"] and replay["frames"][-1]["tick"]==pick["ticks"]
+
+
+def test_archive_reconstructs_every_selected_frame():
+    from core.runner.tournament import current
+    folder, info = discover()["hex-a-gone"]
+    archive = current(folder)
+    module = game_module(info)
+    for summary in read_json(archive/"replays.json"):
+        replay = read_json(archive/"replays"/(summary["id"]+".json"))
+        engine = module.Engine(replay["seed"], replay["seats"])
+        for frame in replay["frames"]:
+            if frame["tick"]:
+                actions = {int(seat):action for seat,action in frame["actions"].items()}
+                faults = {e["seat"]:e["reason"] for e in frame["events"] if e["type"] == "fault"}
+                assert engine.step(actions, faults) == frame["events"]
+            assert engine.frame() == {key:frame[key] for key in ("tick","tiles","players")}
+        assert engine.done and engine.standings() == replay["standings"]

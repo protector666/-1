@@ -1,0 +1,1 @@
+{"id":"my_bot","name":"我的选手","character":"my_bot","kind":"entrant","model":"填写准确模型版本","command":["{python}","-u","bot.py"]}
