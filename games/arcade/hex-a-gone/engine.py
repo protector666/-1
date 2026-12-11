@@ -1,159 +1,183 @@
-"""Hex-a-Gone v1. Integer board, simultaneous decisions, ordered settlement."""
+"""EP01 rules v2. Legacy archives keep their original referee in engine_v1."""
 from collections import defaultdict
-import random
 
+from . import engine_v1
+from .engine_v1 import CELLS, INDEX, DIRECTIONS, INTACT, MAX_TICKS, RADIUS, ring
 from .highlights import highlights
 
-RADIUS = 5
-DIRECTIONS = ((1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1))
-CELLS = [(q, r) for q in range(-RADIUS, RADIUS + 1) for r in range(-RADIUS, RADIUS + 1)
-         if abs(q + r) <= RADIUS]
-INDEX = {cell: i for i, cell in enumerate(CELLS)}
-INTACT = 3
-MAX_TICKS = 400
+MODES = ("classic", "bridge", "grab", "ice", "roller")
 
 
-def ring():
-    q, r = -RADIUS, RADIUS
-    points = []
-    for dq, dr in DIRECTIONS:
-        for _ in range(RADIUS):
-            points.append((q, r))
-            q, r = q + dq, r + dr
-    return points
+def roller_position(q, r):
+    """Wrap around the drum while keeping the same offset-column lane."""
+    row = (r + 5) % 11 - 5
+    return q + r // 2 - row // 2, row
+
+
+def on_drum(r, tick):
+    return abs((3 * r + tick + 16) % 33 - 16) <= 8
 
 
 def validate(action, player):
     if not isinstance(action, dict):
         return False
-    if action.get("type") == "STAY":
-        return set(action) == {"type"}
-    return (set(action) == {"type", "dir"} and action["type"] in ("MOVE", "JUMP")
-            and type(action["dir"]) is int and 0 <= action["dir"] < 6
-            and (action["type"] != "JUMP" or player["cd"] == 0))
+    if action == {"type": "STAY"}:
+        return True
+    if (set(action) != {"type", "dir"} or type(action["dir"]) is not int
+            or not 0 <= action["dir"] < 6 or player.get("recovery", 0)):
+        return False
+    kind = action["type"]
+    return (kind == "MOVE" or kind in ("JUMP", "DIVE") and player["cd"] == 0
+            or kind == "GRAB" and player.get("grabEnabled") and not player["grabCd"])
 
 
-class Engine:
-    def __init__(self, seed, lineup):
-        if not 4 <= len(lineup) <= 8:
-            raise ValueError("需要 4 至 8 个席位")
-        self.seed = seed
-        self.tick = 0
-        self.board = [[INTACT] * len(CELLS) for _ in range(3)]
-        self.players = []
-        self.visits = [set() for _ in lineup]
-        self.tie = list(range(len(lineup)))
-        random.Random(seed).shuffle(self.tie)
-        outer = ring()
-        for i, bot in enumerate(lineup):
-            q, r = outer[(seed + i * len(outer) // len(lineup)) % len(outer)]
-            self.players.append(dict(seat=i, bot=bot, q=q, r=r, layer=2, cd=0, alive=True,
-                                     out=None, reason=None))
-
-    @property
-    def done(self):
-        return self.tick >= MAX_TICKS or sum(p["alive"] for p in self.players) <= 1
+class Engine(engine_v1.Engine):
+    def __init__(self, seed, lineup, mode="classic"):
+        super().__init__(seed, lineup)
+        if mode not in MODES:
+            raise ValueError(f"未知赛制 {mode}")
+        self.mode = mode
+        if mode == "bridge":
+            for i, (q, r) in enumerate(CELLS):
+                if abs(2*q+r) <= 2 and r != 0:
+                    self.board[2][i] = 0
+        outer = [cell for cell in ring() if self.board[2][INDEX[cell]]]
+        if mode == "roller":
+            self.board[1:] = [[0]*len(CELLS) for _ in range(2)]
+            outer = [(-4,-1),(-2,-1),(0,-1),(2,-1),(4,1),(2,1),(0,1),(-2,1)]
+        for i, p in enumerate(self.players):
+            q,r = outer[(seed + i * len(outer)//len(lineup)) % len(outer)]
+            p.update(q=q,r=r,layer=0 if mode=="roller" else 2,recovery=0,
+                     grabEnabled=mode=="grab",grabCd=0)
 
     def frame(self):
-        return {"tick":self.tick, "tiles":["".join(map(str, row)) for row in self.board],
-                "players":[p.copy() for p in self.players]}
+        return {**super().frame(), "mode":self.mode}
 
     def observation(self):
-        return {"protocol":1, "seed":self.seed, **self.frame()}
+        return {"protocol":2,"seed":self.seed,**self.frame()}
 
-    def visit(self, p):
-        key = (p["q"], p["r"])
-        if key in INDEX and self.board[p["layer"]][INDEX[key]]:
-            self.visits[p["seat"]].add((p["layer"], key))
-            row = self.board[p["layer"]]
-            if row[INDEX[key]] == INTACT:
-                row[INDEX[key]] = 2
-
-    def eliminate(self, p, reason, events):
-        p.update(alive=False, out=self.tick, reason=reason)
-        events.append({"type":"out", "seat":p["seat"], "reason":reason})
-
-    def step(self, actions, faults=None):
-        if self.done:
-            raise ValueError("比赛已结束")
-        faults = faults or {}
-        self.tick += 1
-        events = []
-        for row in self.board:
-            row[:] = [v - 1 if v in (1, 2) else v for v in row]
-        live = [p for p in self.players if p["alive"]]
-        before = {p["seat"]:p["layer"] for p in live}
-        for p in live:
-            seat = p["seat"]
-            self.visit(p)
-            if seat in faults:
-                events.append({"type":"fault", "seat":seat, "reason":faults[seat]})
-            if faults.get(seat) == "timeout_limit":
-                self.eliminate(p, "timeout_limit", events)
-                continue
-            action = actions.get(seat, {"type":"STAY"})
-            valid = validate(action, p)
-            if not valid:
-                events.append({"type":"fault", "seat":seat, "reason":"invalid_action"})
-            kind = action["type"] if valid else "STAY"
-            p["cd"] = max(0, p["cd"] - 1)
-            if kind != "STAY":
-                dq, dr = DIRECTIONS[action["dir"]]
-                distance = 1
-                if kind == "JUMP":
-                    p["cd"] = 4
-                    middle = INDEX.get((p["q"] + dq, p["r"] + dr))
-                    distance = 2
-                    events.append({"type":"jump","seat":seat,
-                                   "gap":middle is not None and self.board[p["layer"]][middle] == 0})
-                p["q"] += distance * dq
-                p["r"] += distance * dr
-            if (p["q"], p["r"]) not in INDEX:
-                p["layer"] = -1
-                self.eliminate(p, "boundary", events)
-
-        for layer in (2, 1, 0):
-            groups = defaultdict(list)
-            for p in live:
-                if p["alive"] and p["layer"] == layer:
-                    groups[INDEX[p["q"], p["r"]]].append(p)
-            for index, group in groups.items():
-                for p in group:
-                    self.visit(p)
-                row = self.board[layer]
-                if len(group) > 1 and row[index]:
-                    row[index] -= 1
-                    events.append({"type":"collision", "seats":[p["seat"] for p in group]})
-                if row[index] == 0:
-                    for p in group:
-                        p["layer"] -= 1
-                        if p["layer"] < 0:
-                            self.eliminate(p, "void", events)
-        for p in live:
-            old = before[p["seat"]]
-            if old > p["layer"]:
-                events.append({"type":"fall","seat":p["seat"],"from":old,"to":p["layer"]})
-        return events
-
-    def area(self, p):
-        row = self.board[p["layer"]]
-        start = p["q"], p["r"]
-        stack, seen = [start], {start}
+    def area(self,p):
+        if self.mode!="roller":
+            return super().area(p)
+        start=(p["q"],p["r"])
+        seen,stack={start},[start]
         while stack:
-            q, r = stack.pop()
-            for dq, dr in DIRECTIONS:
-                cell = q+dq, r+dr
-                if cell in INDEX and cell not in seen and row[INDEX[cell]]:
+            q,r=stack.pop()
+            for dq,dr in DIRECTIONS:
+                cell=roller_position(q+dq,r+dr)
+                if (cell in INDEX and cell not in seen and self.board[0][INDEX[cell]]
+                        and on_drum(cell[1],self.tick)):
                     seen.add(cell)
                     stack.append(cell)
         return len(seen)
 
-    def standings(self):
-        def key(p):
-            return (p["alive"], self.tick if p["alive"] else p["out"],
-                    p["layer"] if p["alive"] else -1, self.area(p) if p["alive"] else 0,
-                    len(self.visits[p["seat"]]), self.tie[p["seat"]])
-        return [dict(seat=p["seat"], bot=p["bot"], rank=i+1, out=p["out"],
-                     reason=p["reason"] or ("survived" if self.tick < MAX_TICKS else "tick_limit"),
-                     tiles=len(self.visits[p["seat"]]))
-                for i,p in enumerate(sorted(self.players, key=key, reverse=True))]
+    def grab_pairs(self, live, actions, events):
+        held = set()
+        requests = []
+        for p in live:
+            action = actions[p["seat"]]
+            if action["type"] == "GRAB":
+                dq,dr = DIRECTIONS[action["dir"]]
+                for other in live:
+                    if (other["layer"] == p["layer"] and not other["grabCd"]
+                            and (other["q"],other["r"]) == (p["q"]+dq,p["r"]+dr)):
+                        requests.append((self.tie[p["seat"]], self.tie[other["seat"]], p, other))
+        for _,__,p,target in sorted(requests, key=lambda item:item[:2]):
+            a,b = p["seat"],target["seat"]
+            if a not in held and b not in held:
+                held.update((a,b))
+                events.append({"type":"grab","seat":a,"target":b})
+        return held
+
+    def step(self, actions, faults=None):
+        if self.done:
+            raise ValueError("比赛已结束")
+        self.tick += 1
+        faults = dict(faults or {})
+        events = []
+        live = [p for p in self.players if p["alive"]]
+        before = {p["seat"]:p["layer"] for p in live}
+        chosen = {}
+        for p in live:
+            seat = p["seat"]
+            action = actions.get(seat, {"type":"STAY"})
+            if not validate(action,p):
+                faults.setdefault(seat,"invalid_action")
+            chosen[seat] = {"type":"STAY"} if seat in faults else action
+            if seat in faults:
+                events.append({"type":"fault","seat":seat,"reason":faults[seat]})
+            if faults.get(seat) == "timeout_limit":
+                self.eliminate(p,"timeout_limit",events)
+        live = [p for p in live if p["alive"]]
+        held = self.grab_pairs(live, chosen, events) if self.mode=="grab" else set()
+        for layer,row in enumerate(self.board):
+            if self.mode!="ice" or layer!=1:
+                row[:] = [v-1 if v in (1,2) else v for v in row]
+        for p in live:
+            seat = p["seat"]
+            if self.mode != "ice" or p["layer"] != 1:
+                self.visit(p)
+            action = chosen[seat]
+            kind = action["type"] if seat not in held else "STAY"
+            p["cd"] = max(0,p["cd"]-1)
+            p["recovery"] = max(0,p["recovery"]-1)
+            p["grabCd"] = 2 if seat in held or action["type"]=="GRAB" else max(0,p["grabCd"]-1)
+            if kind in ("MOVE","JUMP","DIVE"):
+                dq,dr = DIRECTIONS[action["dir"]]
+                distance = {"MOVE":1,"JUMP":2,"DIVE":3}[kind]
+                if distance>1:
+                    p["cd"] = 4
+                    p["recovery"] = int(kind=="DIVE")
+                    crossed = [(p["q"]+i*dq,p["r"]+i*dr) for i in range(1,distance)]
+                    if self.mode=="roller":
+                        crossed = [roller_position(*c) for c in crossed]
+                    gap = any(c not in INDEX or self.board[p["layer"]][INDEX[c]]==0 for c in crossed)
+                    events.append({"type":"dive" if kind=="DIVE" else "jump","seat":seat,"gap":gap})
+                p["q"] += distance*dq
+                p["r"] += distance*dr
+                if self.mode=="roller":
+                    p["q"],p["r"] = roller_position(p["q"],p["r"])
+            if (p["q"],p["r"]) not in INDEX:
+                p["layer"] = -1
+                self.eliminate(p,"boundary",events)
+            elif self.mode=="roller" and not on_drum(p["r"],self.tick):
+                p["layer"] = -1
+                self.eliminate(p,"rotation",events)
+
+        for layer in (2,1,0):
+            groups = defaultdict(list)
+            for p in live:
+                if p["alive"] and p["layer"]==layer:
+                    groups[INDEX[p["q"],p["r"]]].append(p)
+            for index,group in groups.items():
+                row = self.board[layer]
+                if self.mode=="ice" and layer==1:
+                    if row[index]:
+                        for p in group:
+                            self.visits[p["seat"]].add((layer,CELLS[index]))
+                        row[index] = max(0,row[index]-len(group))
+                        events.append({"type":"ice","layer":layer,"index":index,"left":row[index]})
+                else:
+                    for p in group:
+                        self.visit(p)
+                    if len(group)>1 and row[index]:
+                        row[index]-=1
+                        events.append({"type":"collision","seats":[p["seat"] for p in group]})
+                if not row[index]:
+                    for p in group:
+                        p["layer"]-=1
+                        if p["layer"]<0:
+                            self.eliminate(p,"void",events)
+        for p in live:
+            old = before[p["seat"]]
+            if old>p["layer"]:
+                events.append({"type":"fall","seat":p["seat"],"from":old,"to":p["layer"]})
+        return events
+
+
+def replay_engine(record):
+    if record["version"] == "1.0.0":
+        return engine_v1.Engine(record["seed"], record["seats"])
+    if record["version"] == "2.0.0":
+        return Engine(record["seed"],record["seats"],record["mode"])
+    raise ValueError(f"未知规则版本 {record['version']}")

@@ -1,7 +1,8 @@
-import {useState} from "react";
+import {useMemo,useState} from "react";
 import {file} from "../data";
 import {Icon,Bean} from "../Icons";
-import {Board,Stage} from "../Stage";
+import {Stage} from "../Stage";
+import {FlatReplay} from "../components/FlatReplay";
 import {renderers} from "../renderers";
 import {Loading,useLoad} from "../components/Loading";
 import {categoryName} from "./Lobby";
@@ -24,11 +25,7 @@ function Thumbnail({
   return (
     <div className="thumbnail">
       {value && renderers[game.id] && (
-        <Board
-          game={game.id}
-          frame={value.frames[Math.floor(value.ticks * 0.43)]}
-          palette={palette}
-        />
+        <FlatReplay replay={value} time={value.ticks*.43} focus={-1} palette={palette} auto={false}/>
       )}
       <span>
         <Icon name="play" size={12} /> {item.ticks} T
@@ -54,6 +51,18 @@ export function Watch({
       ]),
     game.id + game.season,
   );
+  const palette=useMemo(()=>{
+    const entries:Palette={};
+    meta.value?.[0].bots.forEach((bot,i)=>{
+      const ch=characters.find(c=>c.id===(bot.character||bot.id));
+      entries[bot.id]={
+        id:bot.id,name:bot.name,
+        color:ch?.color||["#f7a9b6","#7cdaca","#ffd08e","#ac9eea"][i%4],
+        tag:ch?.tag||bot.model||"参赛策略",
+      };
+    });
+    return entries;
+  },[meta.value,characters]);
   if (!game.season)
     return (
       <main>
@@ -68,16 +77,6 @@ export function Watch({
       </main>
     );
   const [season, board, picks] = meta.value;
-  const palette: Palette = {};
-  season.bots.forEach((bot, i) => {
-    const ch = characters.find((c) => c.id === (bot.character || bot.id));
-    palette[bot.id] = {
-      id: bot.id,
-      name: bot.name,
-      color: ch?.color || ["#f7a9b6", "#7cdaca", "#ffd08e", "#ac9eea"][i % 4],
-      tag: ch?.tag || bot.model || "参赛策略",
-    };
-  });
   return (
     <Show
       game={game}
@@ -144,7 +143,7 @@ function Show({
         <div>
           <h1>{game.name}</h1>
           <p className="subtitle">
-            {game.subtitle} <b>/</b> 三层六角生存赛
+            {game.subtitle} <b>/</b> {game.modes?.[replay?.mode||"classic"]||"三层六角生存赛"}
           </p>
         </div>
         <div className="summary">
@@ -161,6 +160,13 @@ function Show({
             <small>精选回放</small>
           </div>
         </div>
+      </div>
+      <div className="season-bar">
+        <label>赛季与玩法 <select aria-label="赛季与玩法" value={game.season||""} onChange={e=>{location.hash="#game/"+game.id+"//"+e.target.value;}}>
+          {game.seasons?.map(s=><option value={s.season} key={s.season}>{game.modes?.[s.mode]||s.mode} · v{s.version} · {s.matches} 场 · {s.baseSeed} / {s.season.slice(0,4)}</option>)}
+        </select></label>
+        <div className="film-links"><a href="./films/bridge-050.mp4" target="_blank" rel="noreferrer"><Icon name="film" size={15}/> 窄桥 050 全场</a>
+        <a href="./films/ep01-057.mp4" target="_blank" rel="noreferrer"><Icon name="film" size={15}/> 初届 057 短片</a></div>
       </div>
       <div className="watch-grid">
         <section className="panel stage-panel">
@@ -278,7 +284,7 @@ function Show({
             ) : (
               <p>
                 <b>T000</b>
-                {season.players} 名选手已在顶层就位
+                {season.players} 名选手已在{replay?.mode==="roller"?"滚筒":"顶层"}就位
               </p>
             )}
           </div>
@@ -328,7 +334,7 @@ function Show({
             <a
               key={p.id}
               aria-current={selected === p.id ? "true" : undefined}
-              href={"#game/" + game.id + "/" + p.id}
+              href={"#game/" + game.id + "/" + p.id + "/" + game.season}
               onClick={() => {
                 window.scrollTo({ top: 0, behavior: "instant" });
               }}

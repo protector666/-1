@@ -46,10 +46,14 @@ jobs:
         run: |
           matches=60
           if [ "$EVENT" = pull_request ]; then matches=4; fi
-          python -m core.cli run --game hex-a-gone --matches "$matches" --workers 2 --seed "${INPUT_SEED:-$GITHUB_RUN_NUMBER}"
+          for mode in classic grab ice roller; do
+            python -m core.cli run --game hex-a-gone --mode "$mode" --matches 4 --workers 2 --keep 2 --seed "${INPUT_SEED:-$GITHUB_RUN_NUMBER}"
+          done
+          python -m core.cli run --game hex-a-gone --mode bridge --matches "$matches" --workers 2 --seed "${INPUT_SEED:-$GITHUB_RUN_NUMBER}"
       - name: Verify exported standings and replay every selected frame
         run: python -m pytest -q tests/test_tournament.py -k 'bundled_season_integrity or archive_reconstructs'
       - run: python -m core.cli export
+      - run: node --test tests/presentation.test.mjs
       - run: npm ci && npm run build
         working-directory: web
       - name: Package tournament data

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Icon } from "../Icons";
 
-export function Rules({ close }: { close: () => void }) {
+export function Rules({ close,version }: { close: () => void;version?:string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
@@ -26,8 +26,7 @@ export function Rules({ close }: { close: () => void }) {
       <dl className="rules">
         <dt>01　最后一颗豆获胜</dt>
         <dd>
-          4–8 名选手从顶层外圈出发。三层场地各有 91
-          块六边形砖。底层失足或走出边界即淘汰。
+          4–8 名选手争夺最后一个落脚点。三层赛从顶层出发。{version!=="1.0.0"&&"窄桥场由两片砖区和一条桥组成。滚筒决赛在旋转的单层筒面上开场。"}
         </dd>
         <dt>02　所有人同时行动</dt>
         <dd>
@@ -37,7 +36,8 @@ export function Rules({ close }: { close: () => void }) {
         <dd>
           踩过的完整砖在两个回合后消失。多人落到同一块砖上会加快塌陷。脚下踏空时，会连续跌落至有砖的一层。
         </dd>
-        <dt>04　排名与席位</dt>
+        {version!=="1.0.0"&&<><dt>04　飞扑与特别赛</dt><dd>飞扑可以跨到三格外，与跳跃共用四回合冷却，落地后须原地恢复一回合。抓人赛能短抓相邻选手一拍，双方随后免抓两回合。中层薄冰每个落脚席位消耗一点耐久。滚筒每三回合转一排，必须赶在坡面滑出安全区前移动。</dd></>}
+        <dt>排名与席位</dt>
         <dd>
           同回合出局按踩过的不同砖数、种子顺序排名。400
           回合封顶后，幸存者先比较楼层和可达面积。基准赛中每种策略默认占两个独立席位，按席位统计胜率。

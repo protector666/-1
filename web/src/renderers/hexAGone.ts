@@ -1,4 +1,5 @@
-import type { Frame, Palette } from "../types";
+import type { Frame, Palette, Replay } from "../types";
+import {sample,wideCamera} from "./timeline.mjs";
 type Ctx = CanvasRenderingContext2D;
 const cells: [number, number][] = [];
 for (let q = -5; q <= 5; q++)
@@ -178,6 +179,8 @@ function bean(
   seat: number,
   cd: number,
   s: number,
+  leg = 0,
+  arm = 0,
 ) {
   c.save();
   c.translate(x, y);
@@ -190,8 +193,8 @@ function bean(
     c.ellipse(0, 1, 14, 4, 0, 0, (Math.PI * 2 * (4 - cd + 0.3)) / 4);
     c.stroke();
   }
-  ellipse(c, -5, 0, 4, 3, "#3d3855");
-  ellipse(c, 5, 0, 4, 3, "#3d3855");
+  ellipse(c, -5 - 2*leg, -2*leg, 4, 3, "#3d3855");
+  ellipse(c, 5 + 2*leg, 2*leg, 4, 3, "#3d3855");
   const body = c.createLinearGradient(-12, -15, 12, -7);
   body.addColorStop(0, "#fff");
   body.addColorStop(0.19, color);
@@ -204,8 +207,8 @@ function bean(
   c.roundRect(-11, -28, 22, 29, 10);
   c.fill();
   c.stroke();
-  ellipse(c, -10, -9, 3.5, 6, color);
-  ellipse(c, 10, -9, 3.5, 6, color);
+  ellipse(c, -10 + 3*arm, -9 + 7*arm + 2*leg, 3.5, 6, color);
+  ellipse(c, 10 - 3*arm, -9 + 7*arm - 2*leg, 3.5, 6, color);
   ellipse(c, 1, -18, 8.2, 6.4, "#fff9ee");
   ellipse(c, -2, -18, 1.25, 2.5, "#28253e");
   ellipse(c, 4, -18, 1.25, 2.5, "#28253e");
@@ -218,6 +221,66 @@ function bean(
   c.textAlign = "center";
   c.fillText(String(seat + 1).padStart(2, "0"), 0, -35);
   c.restore();
+}
+export function drawSampled(c:Ctx,replay:Replay,time:number,focus:number,palette:Palette,auto:boolean){
+  const state=sample(replay,time);
+  const camera=auto && focus<0 ? state.camera : wideCamera(state.drum,focus);
+  const scale=960/camera.width;
+  function project(x:number,y:number,z:number){
+    x-=camera.target[0];y-=camera.target[1];z-=camera.target[2];
+    const near=x*.293+z*.956;
+    return [480+(x*.956-z*.293)*scale,270+(near*.623-y*.782)*scale,near*.782+y*.623];
+  }
+  type Item={depth:number;paint:()=>void};
+  const items:Item[]=[];
+  space(c);
+  for(const t of state.tiles){
+    if(focus>=0 && t.layer!==focus)continue;
+    const [x,y,depth]=project(t.x,t.y,t.z);
+    const paint=()=>{
+      c.globalAlpha=t.opacity;
+      const top=Array.from({length:6},(_,i)=>{
+        const angle=(i+.5)*Math.PI/3, radius=.97*t.scale, side=Math.sin(angle)*radius;
+        return project(t.x+Math.cos(angle)*radius,t.y-side*Math.sin(t.tilt),t.z+side*Math.cos(t.tilt));
+      });
+      const colors=t.ice?["#9bdff7","#64afc9","#5296bc"]:faces[t.layer];
+      const drop=.19*t.scale*scale;
+      for(let i=0;i<6;i++){
+        const a=top[i],b=top[(i+1)%6];
+        if(b[0]>a[0])continue;
+        poly(c,[a,b,[b[0],b[1]+drop],[a[0],a[1]+drop]],colors[1+i%2]);
+      }
+      poly(c,top,t.state===1?"#ffe5ab":t.state===2?"#c6efd7":colors[0]);
+      if(t.state<3){
+        c.strokeStyle="#71688b";c.lineWidth=Math.max(1,scale*.035);
+        c.beginPath();c.moveTo(top[3][0],top[3][1]);c.lineTo(x+.1*scale,y);
+        c.lineTo(x-.12*scale,y+.08*scale);c.lineTo(top[1][0],top[1][1]);c.stroke();
+      }
+      c.globalAlpha=1;
+    };
+    items.push({depth,paint});
+  }
+  for(const a of state.actors){
+    if(!a.visible || (focus>=0 && a.layer!==focus && !(a.falling&&a.source===focus)))continue;
+    const [x,y,depth]=project(a.x,a.y,a.z);
+    if(a.landing){
+      const [lx,ly,ld]=project(a.landing[0],a.landing[1],a.landing[2]);
+      items.push({depth:ld+.02,paint:()=>{
+        c.strokeStyle="#fff177";c.lineWidth=2.5;c.beginPath();
+        c.ellipse(lx,ly,scale*.52,scale*.29,0,0,Math.PI*2);c.stroke();
+      }});
+    }
+    if(!a.falling){
+      const [sx,sy,sd]=project(a.shadow[0],a.shadow[1],a.shadow[2]);
+      items.push({depth:sd+.02,paint:()=>ellipse(c,sx,sy,scale*.36,scale*.16,"#36314b55")});
+    }
+    items.push({depth:depth+.2,paint:()=>{
+      c.save();c.translate(x,y);c.rotate(a.pitch*.83*Math.sin(a.yaw+.35)+.2*Math.sin(a.tilt));
+      const cd=replay.frames[Math.floor(state.time)].players[a.seat].cd;
+      c.scale(1,a.squash);bean(c,0,0,palette[a.bot]?.color||"#b7a2f4",a.seat,cd,scale*.036,a.leg,a.arm);c.restore();
+    }});
+  }
+  items.sort((a,b)=>a.depth-b.depth).forEach(item=>item.paint());
 }
 export function drawHex(
   c: Ctx,

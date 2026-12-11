@@ -3,6 +3,9 @@ import type { Frame, Palette, Replay } from "./types";
 import { layerColors, layerNames, matchNo } from "./types";
 import { renderers } from "./renderers";
 import { Icon } from "./Icons";
+import {MatchScene} from "./components/MatchScene";
+import {soundsBetween,secondsPerTick} from "./renderers/timeline.mjs";
+const cueNotes:Record<string,number[]>={step:[145,76,.07],land:[185,65,.10],jump:[360,790,.16],fall:[510,90,.36],grab:[180,270,.12],crack:[600,120,.09]};
 
 export function Board({
   game,
@@ -53,14 +56,33 @@ export function Stage({
   const [layer, setLayer] = useState(-1),
     [clean, setClean] = useState(false);
   const [showExit, setShowExit] = useState(false);
-  const tick = Math.min(Math.ceil(pos), replay.ticks),
+  const [camera,setCamera]=useState(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches?"wide":"director");
+  const [sound,setSound]=useState(false);
+  const [fallback,setFallback]=useState(false);
+  const audio=useRef<AudioContext|null>(null);
+  const tick = Math.min(Math.floor(pos), replay.ticks),
     frame = replay.frames[tick],
     alive = frame.players.filter((p) => p.alive).length;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const progress = reduced || Number.isInteger(pos) ? 1 : pos - Math.floor(pos);
+  const layers=replay.mode==="roller"?[0]:[2,1,0];
+  const layerName=(z:number)=>replay.mode==="roller"?"筒面":layerNames[z];
+  const sounded=useRef(0);
+  useEffect(()=>{
+    const start=sounded.current;sounded.current=pos;
+    if(!play || !sound || !audio.current || pos<=start)return;
+    const ctx=audio.current;
+    for(const {sound:cue} of soundsBetween(replay,start,pos)){
+      const [from,to,len]=cueNotes[cue];
+      const wave=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime;
+      wave.type=cue==="crack"?"triangle":"sine";wave.frequency.setValueAtTime(from,now);wave.frequency.exponentialRampToValueAtTime(to,now+len);
+      gain.gain.setValueAtTime(.001,now);gain.gain.exponentialRampToValueAtTime(.08,now+.005);gain.gain.exponentialRampToValueAtTime(.001,now+len);
+      wave.connect(gain);gain.connect(ctx.destination);wave.start(now);wave.stop(now+len);
+    }
+  },[pos,replay,play,sound]);
+  useEffect(()=>()=>{if(audio.current)void audio.current.close()},[]);
   useEffect(() => onFrame(tick), [onFrame, tick]);
   function toggle() {
-    if (!play && pos >= replay.ticks) setPos(0);
+    if (!play && speed>0 && pos >= replay.ticks) setPos(0);
+    if (!play && speed<0 && pos<=0) setPos(replay.ticks);
     setPlay((v) => !v);
   }
   function seek(n: number) {
@@ -72,17 +94,17 @@ export function Stage({
     let id = 0,
       then = performance.now();
     function advance(now: number) {
-      const delta = (Math.min(now - then, 150) / 340) * speed;
+      const delta = (Math.min(now - then, 150) / (secondsPerTick*1000)) * speed;
       then = now;
-      setPos((p) => Math.min(p + delta, replay.ticks));
+      setPos((p) => Math.max(0,Math.min(p + delta, replay.ticks)));
       id = requestAnimationFrame(advance);
     }
     id = requestAnimationFrame(advance);
     return () => cancelAnimationFrame(id);
   }, [play, speed, replay]);
   useEffect(() => {
-    if (pos >= replay.ticks) setPlay(false);
-  }, [pos, replay]);
+    if ((speed>0&&pos>=replay.ticks)||(speed<0&&pos<=0)) setPlay(false);
+  }, [pos, replay,speed]);
   useEffect(() => {
     if (!clean) return;
     const previous = document.body.style.overflow;
@@ -123,7 +145,9 @@ export function Stage({
           <span className="divider" />{" "}
           <span className="match-id">第 {matchNo(replay.id)} 场</span>
         </div>
-        <label className="view-label">
+        <div className="camera-tools"><select aria-label="镜头模式" value={fallback&&camera==="free"?"wide":camera} onChange={e=>setCamera(e.target.value)}>
+          <option value="director">导播跟拍</option><option value="wide">固定机位</option><option value="free" disabled={fallback}>自由环绕</option>
+        </select><label className="view-label">
           <Icon name="layers" size={15} />
           <select
             aria-label="舞台视角"
@@ -131,23 +155,16 @@ export function Stage({
             onChange={(e) => setLayer(+e.target.value)}
           >
             <option value={-1}>全景视角</option>
-            {[2, 1, 0].map((z) => (
+            {layers.map((z) => (
               <option key={z} value={z}>
-                {layerNames[z]}视角
+                {layerName(z)}视角
               </option>
             ))}
           </select>
-        </label>
+        </label></div>
       </div>
       <div className="screen-wrap">
-        <Board
-          game={replay.game}
-          frame={frame}
-          prev={replay.frames[Math.max(0, tick - 1)]}
-          progress={progress}
-          layer={layer}
-          palette={palette}
-        />
+        <MatchScene replay={replay} palette={palette} time={pos} layer={layer} camera={camera} onFallback={setFallback}/>
         <div className="broadcast">
           <b /> 比赛回放
         </div>
@@ -158,7 +175,7 @@ export function Stage({
         </div>
         <div className="stage-caption">
           <span className="cross">⌖</span>{" "}
-          {layer < 0 ? "全景" : layerNames[layer]}机位
+          {camera==="free"&&!fallback?"拖动旋转 · 滚轮缩放":layer < 0 ? "全景机位" : layerName(layer)+"机位"}
         </div>
         <div className="tick-hud">TICK {String(tick).padStart(3, "0")}</div>
         {pos === replay.ticks && <div className="winner-hud" role="status">
@@ -179,11 +196,12 @@ export function Stage({
             type="range"
             min="0"
             max={replay.ticks}
-            value={tick}
+            step="any"
+            value={pos}
             onChange={(e) => seek(+e.target.value)}
             style={
               {
-                "--progress": (tick / replay.ticks) * 100 + "%",
+                "--progress": (pos / replay.ticks) * 100 + "%",
               } as React.CSSProperties
             }
           />
@@ -210,8 +228,9 @@ export function Stage({
           <button
             className="tool"
             aria-label="上一帧"
-            disabled={tick === 0}
-            onClick={() => seek(tick - 1)}
+            title="上一画面帧，Shift 点击回到上一回合"
+            disabled={pos === 0}
+            onClick={e => seek(e.shiftKey?Math.ceil(pos)-1:pos-1/(30*secondsPerTick))}
           >
             <Icon name="prev" size={16} />
           </button>
@@ -219,7 +238,8 @@ export function Stage({
             className="tool"
             aria-label="下一帧"
             disabled={tick === replay.ticks}
-            onClick={() => seek(tick + 1)}
+            title="下一画面帧，Shift 点击进入下一回合"
+            onClick={e => seek(e.shiftKey?tick+1:pos+1/(30*secondsPerTick))}
           >
             <Icon name="next" size={16} />
           </button>
@@ -228,15 +248,19 @@ export function Stage({
             <em>/ {String(replay.ticks).padStart(3, "0")}</em>
           </span>
           <div className="spacer" />
+          <button className="audio-btn" aria-label="比赛音效" aria-pressed={sound} onClick={()=>{
+            if(!sound){audio.current??=new AudioContext();void audio.current.resume();}
+            setSound(!sound);
+          }}>{sound?"音效开":"音效关"}</button>
           <select
             className="speed"
             value={speed}
             aria-label="播放速度"
             onChange={(e) => setSpeed(+e.target.value)}
           >
-            {[0.5, 1, 2, 4].map((s) => (
+            {[-1,0.5, 1, 2, 4].map((s) => (
               <option key={s} value={s}>
-                {s}×
+                {s<0?"倒放":s+"×"}
               </option>
             ))}
           </select>
@@ -250,7 +274,7 @@ export function Stage({
         <span>
           <Icon name="layers" size={15} /> 分层监视
         </span>
-        {[2, 1, 0].map((z) => (
+        {layers.map((z) => (
           <button
             key={z}
             aria-pressed={layer === z}
@@ -264,7 +288,7 @@ export function Stage({
               mini
             />
             <i style={{ background: layerColors[z] }} />
-            {layerNames[z]}
+            {layerName(z)}
           </button>
         ))}
       </div>

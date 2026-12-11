@@ -23,9 +23,13 @@ function App() {
     const items = await loadGames();
     return { items, characters: await roster<Character[]>() };
   }, "catalog");
-  const [, id, requested] = hash.split("/");
+  const [, id, requested, archive] = hash.split("/");
   const lobby = hash === "#lobby";
   const game = data.value?.items.find((g) => g.id === (id || "hex-a-gone"));
+  // The first release used match-only links; newly generated links include the season.
+  const legacy = requested && !archive && game?.id==="hex-a-gone"
+    ? game.seasons?.find(s=>s.version==="1.0.0") : undefined;
+  const season = legacy || game?.seasons?.find(s=>s.season===(archive||game.season));
   return (
     <>
       <header>
@@ -59,16 +63,16 @@ function App() {
       {data.value ? (
         lobby ? (
           <Lobby items={data.value.items} />
-        ) : game ? (
+        ) : game && (!archive || season) ? (
           <Watch
-            key={game.id}
-            game={game}
+            key={game.id+(season?.season||"")}
+            game={season?{...game,...season}:game}
             characters={data.value.characters}
             requested={requested}
           />
         ) : (
           <main className="notice">
-            未找到赛场。<a href="#lobby">返回赛事大厅</a>
+            {game?"未找到该赛季的归档。":"未找到赛场。"}<a href="#lobby">返回赛事大厅</a>
           </main>
         )
       ) : (
@@ -78,9 +82,9 @@ function App() {
       )}
       <footer>
         <span>豆场 · AI 电子斗蛐蛐</span>
-        <span>赛事回放系统</span>
+        <a href="./characters/CREDITS.md" target="_blank" rel="noreferrer">体素角色署名</a>
       </footer>
-      {rules && <Rules close={() => setRules(false)} />}
+      {rules && <Rules version={season?.version||game?.version} close={() => setRules(false)} />}
     </>
   );
 }

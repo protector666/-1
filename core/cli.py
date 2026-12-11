@@ -12,6 +12,7 @@ def main():
     cmds = parser.add_subparsers(dest="cmd",required=True)
     cmds.add_parser("list")
     p = cmds.add_parser("run")
+    p.add_argument("--mode",help="赛制标识，默认读取游戏 manifest")
     p.add_argument("--game",default="hex-a-gone")
     for name,default in (("matches",60),("workers",4),("seed",1001),("players",None),("keep",None)):
         p.add_argument("--"+name,type=int,default=default)
@@ -33,7 +34,7 @@ def main():
             print(new_game(args.category,args.id,args.name))
         elif args.cmd == "run":
             print(run(args.game,args.matches,args.workers,args.seed,args.players,
-                      min(10,args.matches) if args.keep is None else args.keep))
+                      min(10,args.matches) if args.keep is None else args.keep,args.mode))
         elif args.cmd == "score":
             folder = current(discover()[args.game][0])
             if not folder:

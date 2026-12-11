@@ -5,6 +5,13 @@ def highlights(frames):
         tick = frame["tick"]
         events = frame["events"]
         tags = []
+        for kind, label in (("grab","短抓争砖"),("dive","飞扑抢砖")):
+            if any(e["type"] == kind for e in events):
+                tags.append(label)
+        if any(e["type"]=="ice" and e["left"]==0 for e in events):
+            tags.append("薄冰破裂")
+        if any(e.get("reason")=="rotation" for e in events):
+            tags.append("滚筒失足")
         if any(e["type"] == "fall" and e["from"] - e["to"] >= 2 for e in events):
             tags.append("高空连坠")
         if any(e["type"] == "jump" and e["gap"] for e in events):

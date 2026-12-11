@@ -70,10 +70,14 @@ def test_real_bot_full_replay_reproduces():
     assert len(replay["frames"])==replay["ticks"]+1
 
 
-def test_bundled_season_integrity():
+def season_archives():
+    from core.runner.tournament import archives
+    return archives(discover()["hex-a-gone"][0])
+
+
+@pytest.mark.parametrize("archive",season_archives(),ids=lambda p:p.name)
+def test_bundled_season_integrity(archive):
     folder,_=discover()["hex-a-gone"]
-    from core.runner.tournament import current
-    archive=current(folder)
     season=read_json(archive/"season.json")
     with gzip.open(archive/"games.jsonl.gz","rt",encoding="utf-8") as stream:
         records=[json.loads(line) for line in stream]
@@ -87,18 +91,18 @@ def test_bundled_season_integrity():
         assert replay["marks"] and replay["frames"][-1]["tick"]==pick["ticks"]
 
 
-def test_archive_reconstructs_every_selected_frame():
-    from core.runner.tournament import current
+@pytest.mark.parametrize("archive",season_archives(),ids=lambda p:p.name)
+def test_archive_reconstructs_every_selected_frame(archive):
     folder, info = discover()["hex-a-gone"]
-    archive = current(folder)
     module = game_module(info)
     for summary in read_json(archive/"replays.json"):
         replay = read_json(archive/"replays"/(summary["id"]+".json"))
-        engine = module.Engine(replay["seed"], replay["seats"])
+        engine = module.replay_engine(replay)
         for frame in replay["frames"]:
             if frame["tick"]:
                 actions = {int(seat):action for seat,action in frame["actions"].items()}
                 faults = {e["seat"]:e["reason"] for e in frame["events"] if e["type"] == "fault"}
                 assert engine.step(actions, faults) == frame["events"]
-            assert engine.frame() == {key:frame[key] for key in ("tick","tiles","players")}
+            actual=engine.frame()
+            assert actual == {key:frame[key] for key in actual}
         assert engine.done and engine.standings() == replay["standings"]

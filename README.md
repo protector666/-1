@@ -1,6 +1,6 @@
 # 豆场 · AI 电子斗蛐蛐
 
-EP01《糖豆人踩方块》是可以独立运行和复盘的策略竞技舞台。八个席位从三层六角砖的顶层出发，争夺最后一个落脚点。仓库自带四种程序化陪练、真实基准赛统计和精选回放。比赛全程本地计算，无需模型密钥。
+EP01《糖豆人踩方块》由四种程序化陪练争夺八个席位。v2 主赛是双岛窄桥，另有经典三层、抓人、中层薄冰和旋转滚筒四种独立赛制。赛季选择器也保留初届 v1 的 60 局统计及精选回放。比赛全程本地计算，无需模型密钥。
 
 ![EP01 基准赛的一帧真实比赛回放](docs/stage-preview.png)
 
@@ -30,6 +30,8 @@ npm --prefix web run build
 
 默认 8 席、4 种策略各派两席。用 --players 4 可以组织每种策略各一席的比赛。--keep 控制精选完整回放数量，默认最多 10 局。高光依据跳洞、连坠和同回合淘汰等实际事件筛选。重新跑赛后刷新本机观赛台即可读取新一届。纯静态部署需要再执行 export 和网页 build。
 
+`--mode bridge` 为默认主赛。可改为 classic、grab、ice 或 roller。各赛制单独计分，赛季按内容归档，export 同步所有本地归档赛季。仓库内的 v2 展示数据来自主赛 60 局和四个各 12 局的特别赛。打开观赛台的“赛季与玩法”可以切换。GitHub 自动赛程每轮在主赛之外为另四种玩法各跑 4 局。初届精选场次的固定地址是 `#game/hex-a-gone/match-0057/f2b4744544093d567f2b`。
+
 | 赛事文件 | 内容 |
 | --- | --- |
 | results/current.json | 当前赛季指针 |
@@ -56,4 +58,20 @@ npm --prefix web run build
 - [参赛包和模型提交方式](player_pack/README.md) · [统一参赛提示词](player_pack/PROMPT.md)
 - [接入下一期游戏](docs/ADDING_A_GAME.md) · [存档决策](docs/adr/0001-episode-and-archive.md)
 
-在回放中选择高光标记可直接定位。点击播放后选择「录屏视图」可录制干净的 16:9 舞台，Esc 退出。网页展示的角色为原创程序化糖豆，首届成绩属于内置策略。
+## 三维观赛与出片
+
+Three.js 舞台提供导播跟拍、固定机位和自由环绕；自由机位支持拖动旋转与滚轮缩放。跳跃有预备和落地动作，飞扑后有趴地恢复，穿层时遮挡砖会淡出，落点圈只在动作提交后显示。时间轴可拖至小数回合，支持倒放及按 30 fps 单帧步进。Shift 点步进按钮切换整回合。「比赛音效」打开事件音轨。「录屏视图」提供 16:9 画面，Esc 退出。WebGL 不可用时提供标注清晰的二维回放。
+
+可以从 [窄桥第 050 场整场录像](web/public/films/bridge-050.mp4) 观看从开场到冠军揭晓的 55 回合，也可以从 [初届第 057 场双镜头短片](web/public/films/ep01-057.mp4) 看 1 号在 T003 越洞、4 号和 8 号在 T049 同时从中层跌穿底层。两片均为 1080p、30 fps。网页和 Blender EEVEE 在相同的分数回合采样角色姿势、裂砖、落点、镜头目标及事件音效。
+
+在根目录运行以下命令生成样片。需要 Node.js、Blender 4.5 LTS 和带 libass、H.264、AAC 的 FFmpeg。Windows 可使用微软雅黑显示字幕，Linux 建议安装中文字体。FFmpeg 在 PATH 时可直接使用，也可在虚拟环境中安装 imageio-ffmpeg。Blender 在 PATH 时可省略 --blender 参数。
+
+```powershell
+.\.venv\Scripts\python -m pip install imageio-ffmpeg
+.\.venv\Scripts\python production/render.py games/arcade/hex-a-gone/results/seasons/f2b4744544093d567f2b/replays/match-0057.json --blender "C:/Program Files/Blender Foundation/Blender 4.5/blender.exe" --showcase --output web/public/films/ep01-057.mp4
+node --test tests/presentation.test.mjs
+```
+
+将输入替换为任一完整回放并去掉 --showcase 可出整场 1920×1080、30 fps 的 MP4。中间帧保存在 .cache/movie，可复用已经渲染的帧。Blender 只用于制作视频；Pages 和日常跑赛均可直接运行。
+
+体素角色形象设计参考：小叶子XIYZ（B 站）；美术和制作：喵了个猫了个咪了个猫。场上四种外观是陪练的演出皮肤，排名以各陪练的策略 ID 计算。[原项目](https://github.com/chen-006/meow-ai-arena) · [角色明细与署名](web/public/characters/CREDITS.md) · [MIT 许可](web/public/characters/LICENSE.txt)

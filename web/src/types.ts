@@ -11,6 +11,8 @@ export type Game = {
   botCount: number;
   replayCount: number;
   defaultPlayers: number;
+  modes?: Record<string,string>;
+  seasons?: {season:string;version:string;mode:string;matches:number;replayCount:number;baseSeed:number}[];
 };
 export type Character = {
   id: string;
@@ -63,6 +65,7 @@ export type Event = {
   gap?: boolean;
 };
 export type Frame = {
+  mode?:string;
   tick: number;
   tiles: string[];
   players: Player[];
@@ -70,6 +73,8 @@ export type Frame = {
   actions: Record<string, { type?: string } | null>;
 };
 export type Replay = Pick & {
+  mode?:string;
+  version:string;
   game: string;
   frames: Frame[];
   marks: { tick: number; tag: string }[];

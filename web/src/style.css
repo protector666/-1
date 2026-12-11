@@ -1174,6 +1174,18 @@ footer {
   padding:8px 13px; color:#ffda8e; font-size:13px;
 }
 .winner-hud strong {color:white}
+.season-bar,.camera-tools,.season-bar label,.season-bar a{display:flex;align-items:center;gap:8px}
+.season-bar{justify-content:space-between;flex-wrap:wrap;margin:-6px 0 16px;font-size:12px;color:#69617d}
+.season-bar select,.camera-tools>select,.audio-btn{color:#655583;background:#fff;border:1px solid #e3deec;border-radius:6px;font-size:12px;padding:5px}
+.season-bar a{font-weight:650;color:#6b4caa}
+.film-links{display:flex;align-items:center;gap:14px}
+.screen-wrap:has(.world-view){background:linear-gradient(173deg,#aab9ee 0%,#d7d7fa 62%,#ffded2 100%)}
+.screen-wrap .stage-caption,.screen-wrap .tick-hud,.screen-wrap .alive-hud{background:#292445a6;border-radius:4px;padding:3px 6px}
+.scene-host{position:absolute;inset:0}
+.world-view{display:block;touch-action:pan-y}
+.world-view[hidden]{display:none}
+.render-status{position:absolute;left:12px;top:50px;background:#292442cf;color:white;padding:4px 7px;font-size:10px}
+@media(max-width:520px){.stage-heading{flex-wrap:wrap;gap:6px}.camera-tools{gap:3px}.audio-btn{font-size:10px}.transport-line{flex-wrap:wrap}.season-bar{gap:8px}.layer-strip canvas{max-width:29px}}
 .layer-strip canvas {width:50px; height:29px}
 .tick-count, .record, .summary small {white-space:nowrap}
 @media(max-width:450px){

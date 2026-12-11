@@ -1,5 +1,8 @@
 * text=auto eol=lf
 *.gz binary
 *.png binary
+*.glb binary
+*.mp4 binary
 # Season identifiers fingerprint exact bytes produced by the referee.
 games/**/results/** -text
+games/**/results/**/*.json whitespace=trailing-space,space-before-tab,cr-at-eol

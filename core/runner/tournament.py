@@ -24,8 +24,8 @@ def digest(paths, base):
     return h.hexdigest()
 
 
-def match(module, roster, game_id, version, seed, order, number):
-    engine = module.Engine(seed, order)
+def match(module, roster, game_id, version, seed, order, number, mode=None):
+    engine = module.Engine(seed, order, mode=mode) if mode else module.Engine(seed, order)
     ports = [BotProcess(*roster[bot]) for bot in order]
     frames = [dict(**engine.frame(), events=[], actions={})]
     errors = Counter()
@@ -52,10 +52,12 @@ def match(module, roster, game_id, version, seed, order, number):
     record = {"id":f"match-{number:04d}","game":game_id,"version":version,"seed":seed,
               "seats":order,"ticks":engine.tick,"standings":engine.standings(),"faults":dict(errors),
               "marks":marks,"tags":list(dict.fromkeys(m["tag"] for m in marks))}
+    if "mode" in frames[0]:
+        record["mode"] = frames[0]["mode"]
     return record, {"schema":1, **record, "frames":frames}
 
 
-def run(key, matches=60, workers=4, seed=1001, players=None, keep=10):
+def run(key, matches=60, workers=4, seed=1001, players=None, keep=10, mode=None):
     folder, info = discover()[key]
     if info["status"] != "active":
         raise ValueError("该游戏尚未启用")
@@ -69,10 +71,13 @@ def run(key, matches=60, workers=4, seed=1001, players=None, keep=10):
         raise ValueError("没有参赛 Bot")
     ids = sorted(roster)
     module = game_module(info)
+    mode = mode or info.get("defaultMode")
+    if mode and mode not in info.get("modes", {}):
+        raise ValueError(f"未知赛制 {mode}")
     def play(i):
         # One seed per block. Rotate the roster by one seat between matches.
         order = [ids[(i+j) % len(ids)] for j in range(players)]
-        return match(module,roster,key,info["version"],seed+i//len(ids),order,i+1)
+        return match(module,roster,key,info["version"],seed+i//len(ids),order,i+1,mode)
 
     results = folder / "results"
     results.mkdir(exist_ok=True)
@@ -110,6 +115,8 @@ def run(key, matches=60, workers=4, seed=1001, players=None, keep=10):
                 "sourceCommit":os.environ.get("GITHUB_SHA"),"gameHash":digest(code_files,folder),
                 "runnerHash":digest((ROOT/"core").rglob("*.py"),ROOT),
                 "faults":dict(sum((Counter(g["faults"]) for g in records),Counter()))}
+        if mode:
+            meta["mode"] = mode
         write_json(stage/"season.json",meta)
         season = digest((p for p in stage.rglob("*") if p.is_file()),stage)[:20]
         archive = results/"seasons"/season
@@ -132,12 +139,21 @@ def current(folder):
     return None
 
 
+def archives(folder):
+    return sorted(p.parent for p in (folder/"results"/"seasons").glob("*/season.json"))
+
+
 def catalog():
     games = []
     for folder, info in discover().values():
         season = current(folder)
         meta = read_json(season/"season.json") if season else {}
-        games.append({**info,"season":season.name if season else None,"matches":meta.get("matches",0),
+        history = []
+        for path in archives(folder):
+            entry = read_json(path/"season.json")
+            history.append({"season":path.name, **{k:entry[k] for k in ("version","matches","replayCount","baseSeed")},
+                            "mode":entry.get("mode","classic")})
+        games.append({**info,"seasons":history,"season":season.name if season else None,"matches":meta.get("matches",0),
                       "botCount":len(meta.get("bots",entrants(folder))),"replayCount":meta.get("replayCount",0)})
     return games
 
@@ -145,8 +161,7 @@ def catalog():
 def export(target):
     target = Path(target)
     for folder, info in discover().values():
-        season = current(folder)
-        if season:
+        for season in archives(folder):
             shutil.copytree(season,target/info["id"]/season.name,dirs_exist_ok=True)
     write_json(target/"roster.json",read_json(ROOT/"assets"/"characters"/"roster.json"))
     write_json(target/"games.json",catalog())
