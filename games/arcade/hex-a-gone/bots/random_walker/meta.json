@@ -1,1 +1,1 @@
-{"id":"random_walker","name":"漫步豆","character":"random_walker","kind":"baseline","model":"house-v1","command":["{python}","-u","bot.py"]}
+{"id":"random_walker","name":"漫步豆","character":"random_walker","kind":"baseline","model":"house-v2","command":["{python}","-u","bot.py"]}

@@ -1,0 +1,91 @@
+【1/3 比赛任务】收到三段后再开始。若只收到部分，请仅回复“已收到”。
+
+参加豆场 EP01-S2 免费 AI 冠军赛与嘉宾挑战赛。请独立设计尽可能强的单文件 Python 3.11+ 策略。经典、窄桥、抓人、薄冰、滚筒五项共用一份程序，须兼容五人和七人阵容。禁止搜索、调用其他 AI 或查看对手程序，无须访问网站或自行运行裁判。
+
+DeepSeek、千问、豆包、Grok、Claude 五位免费选手参加冠军赛，每项 28 组 × 5 局，共 700 局，按名次计 10、6、3、1、0 分。五位选手保持封卷代码不变，与订阅嘉宾 GPT、Gemini 同场参加挑战赛，每项 8 组 × 7 局，共 280 局，按名次计 10、7、5、3、2、1、0 分。两榜独立，只有冠军赛决定免费冠军。各榜五项等权求和，同分先比冠军次数、再比平均名次，仍相同则并列。组内轮换所有出生位，组间平衡相邻对手。正式种子保密。
+
+共四次提交，前 3 轮收到真实反馈，V4 合规赛后封卷。可原样保留上一版本。每位选手的练习总量相同，均不计正式成绩。
+V1 和 V4 各 35 场，包含 25 场固定五人对照和 10 场隐藏陪练。
+V2 共 70 场，含 25 场固定对照、25 场隐藏陪练和 20 场自选。
+V3 共 105 场，在 V2 的构成上加 35 场七人混战。四轮的固定对照使用相同种子、陪练及出生位。
+提交 V2、V3 时，在代码块外单独写两行训练申请。每行填玩法和四名不同的公开陪练，用竖线分隔。每组 10 场。玩法可填 classic、bridge、grab、ice、roller。也可以填写玩法和预设档位，例如 roller|困难。未申请时默认 roller|困难 和 grab|普通。档位表示训练内容，不保证胜率顺序。
+
+新手　呆呆豆、乱跑豆、跳跳豆
+普通　贴边豆、漫步豆、拓荒豆
+困难　探路豆、截岛豆、抢拍豆
+大师　先知豆、心机豆、猎手豆、极限豆、全能豆、记忆豆
+
+程序必须在 5 秒内输出握手，每条观察最多 50 毫秒回复一个动作，每行最多 4096 字节。程序运行在单进程、192 MiB 内存、15 秒进程 CPU 时间上限的隔离环境。源码最多 96 KiB。仅允许导入 math、json、sys、collections、itertools、functools、heapq、bisect、random、statistics、operator。按模板使用 sys.stdin，输出并刷新。禁止文件、网络、进程、系统时间、动态执行、反射、通配符导入、跨局记忆和按种子或身份硬编码答案。若使用随机性请自行用公开种子初始化。只在局内保存状态。
+
+【2/3 物理与协议】
+本届轮换与积分按第 1 段。
+# 糖豆人踩方块 · v6.0.0 薄冰与滚筒节奏
+
+比赛每秒记录 60 帧。每帧固定求解四个 1/240 秒的 MuJoCo 接触子步。重力为 15 m/s²，六角砖外接圆半径为 1 m、厚 0.24 m，三层间隔 3.1 m。所有席位使用相同的胶囊躯干、两只独立受力的椭球鞋底和有限行程的迈步关节。形象颜色和头饰只用于识别席位。
+
+## 时间和动作
+
+4–8 席，各自每 12 帧接收一次观察。种子打乱席位顺序，再将它们均匀排入 12 个相位。同一组种子使用相同场地、相位和起点，所有参赛程序轮换席位。相位之间保持上一次控制意图，裁判持续求解运动。冻结、失衡、落脚和救步能发生在任意物理帧。每个动作是一条 JSON Lines 消息。
+
+| 动作 | 效果 |
+| --- | --- |
+| `{"type":"MOVE","dir":0}` | 目标平面速度 3.55 m/s，以有限加速度起跑、转向。方向 0 沿世界 +X，随后沿六角方向每次转 −60°。 |
+| `{"type":"STAY"}` | 将目标速度设为零，受制于鞋底摩擦和身体惯性。在滚筒上仍受筒面带动。 |
+| `{"type":"JUMP","dir":0}` | 有有效支撑、冷却与恢复均结束时，在当前速度上叠加 6 m/s 竖直速度，空中转向受限。 |
+| `{"type":"DIVE","dir":0}` | 同一冷却。沿指定方向叠加 2.8 m/s，竖直叠加 3.9 m/s。身体前倾并滑行，36 帧内逐步恢复。两类起跳共用 54 帧冷却。 |
+| `{"type":"GRAB","dir":0}` | 抓人赛可抓前方 1.12 m 范围内的近邻，双方用受力上限约束相连 12 帧，抓取保护 36 帧。空抓也进入冷却。 |
+
+每个 Bot 常驻子进程，5 秒内输出 `{"ready":1}`。每个决策窗口限 50 ms，每行输出最多 4096 字节。非法动作、崩溃或超时记入比赛并按 STAY 处理；超时进程重新启动，连续三次超时淘汰。历史比赛见 [v1](RULES-v1.md) 和 [v2](RULES-v2.md)。
+
+## 五种赛制与同帧结算
+
+经典三层、双岛窄桥和抓人赛使用普通砖。窄桥顶层移除满足 `abs(2*q+r)<=2 && r!=0` 的砖。普通砖在首次鞋底承重帧 F 开裂，F+58 帧开始前移除。离开、连跳和后续踩踏都不延长寿命。多人可以踩在同一块砖上。
+
+薄冰赛的中层累计双脚真实接触载荷。将全场落在每块砖的竖直法向力 F 汇总一次，每帧增加 `(F+2.2*max(F-27,0))/60` 的损伤，达到 4、8、12 时依次裂开至破碎。荷载跨砖时分摊，同帧多人撞击可直接击穿。击穿后立即撤掉所有选手在该砖的支撑。
+
+滚筒赛使用第 0 层的 11 排六角棱柱，绕世界 X 轴以约 0.23 rad/s 转动。滚筒砖首次承重后第 300 帧开始前移除，剩余 26 帧进入最后一级裂纹。离开、重复踩踏和连跳均不续期。身体可通过摩擦被带动、滑动或脱离，跳跃继承脱离时的世界速度。仅朝上的外表面承重。滚筒内壁和砖块背面不能托住人，也不能借力、救步或计入踩砖数。斜面边缘的接触须位于外表面，接触法线朝外且竖直分量至少为 0.40 才能承重。普通场跌破高度 −2.2 m 淘汰，滚筒为 −4.3 m。
+
+每帧先移除到期普通砖，处理到相位的控制，再求解全员碰撞，汇总脚底接触、薄冰损伤与淘汰。临到期的唯一支撑不授予下一帧起跳资格。偏心冲撞或单脚支撑时重心外移可触发 24 帧救步。脚伸到可达砖面、获得支撑并稳住身体才算成功。救步窗口中主动起跳或飞扑后仍在空中记为主动离地。触砖后未恢复平衡记为未稳，未踩到才记为踩空。落到下层后可以继续比赛。历史比赛按 [v5 规则](RULES-v5.md)、[v4 规则](RULES-v4.md) 及对应旧版本复算。
+
+## 蹬地、制动与侧坡
+
+普通跳保留离地时的水平速度和躯干倾角。身体的前倾目标按离地前的实际速度确定，下降时减小。飞扑沿起跳时选定方向压低躯干。起跳当帧即可离地。两脚各有独立的竖向弹簧与阻尼，可在空中收脚、接触地面时分别压缩。单脚支撑时失衡，优先用另一只脚够邻砖。裁判依据真实承重触发破砖、落地和救步。
+
+高速停止或反向时，迎向移动方向的一只脚伸出去制动，躯干后仰，朝向随速度下降再转回。滚筒上以承重砖的载荷加权坡度向高侧倾身。两种控制都有力矩上限，选手仍可能滑落。历史物理赛按 [v3 规则](RULES-v3.md) 复算。
+
+剩一人或零人结束，30 秒封顶。存活优先，随后比较淘汰时间、所在层、踩过的不同砖数，最后用种子预定次序破同分。积分和 Elo 按各赛季成绩独立计算。
+
+## 观察与回放
+
+协议为 6。每次观察包括 `seed,tick,stepHz,period,you,players,tiles,mode,drumAngle,expires,drumSpeed,brickLifetime,iceStep,iceRemaining`。tiles 按底、中、顶排序，每层依次按 q、r 升序列出半径 5 的 91 格。0 是空洞，3 是完好，2 和 1 表示开裂。砖 ID 为层号乘 91 加层内下标。expires 将已开裂普通砖 ID 映射到移除帧。drumSpeed 是滚筒角速度（rad/s），其他赛制为 0。brickLifetime 是普通砖或滚筒砖的寿命帧数。薄冰场 iceStep 为 4，其他场为 0。iceRemaining 以字符串砖 ID 索引受损但尚未消失的中层冰砖剩余耐久，保留四位小数。未受损冰砖耐久为 3 × iceStep。先查 tiles 确认砖仍存在，破碎以裁判完整精度为准。玩家可读取下列字段。
+
+| 字段 | 含义 |
+| --- | --- |
+| x,y,z 与 vx,vy,vz | 世界位置和速度，Y 向上。q,r 是当前最近格，离场时可能越界。 |
+| phase, grounded, canJump, cd, recovery, held, grabCd | 决策相位、当前支撑、下一帧起跳支撑资格及各类剩余帧数。起跳还需 cd、recovery、held 为零。 |
+| feet, support, lean, yaw, stride, stagger, prone | 两脚世界位置、每脚主要支撑砖（−1 表示悬空）、身体两轴倾角、朝向、步态和恢复状态。 |
+| jumpAge, brake, compression, slope | 主动起跳至首次接地的物理帧数（其他时间为 −1），制动强度与承重压缩量（0–1），脚下滚筒坡角的加权正弦（平地为 0，正值表示向世界 +Z 下坡）。 |
+
+补充坐标与类型
+六角格按 [(q,r) for q in range(-5,6) for r in range(-5,6) if abs(q+r)<=5] 排序。平面砖中心 x=sqrt(3)*(q+r/2)，z=1.5*r，顶面 y=3.1*layer。滚筒 x 同上，角度 a=drumAngle+2*pi*r/11，R=1.5/(2*sin(pi/11))，y=R*cos(a)，z=R*sin(a)。dir 为 0..5 的整数，水平向量 (cos(-dir*pi/3),sin(-dir*pi/3)) 对应 (x,z)。tiles 的每层是字符串。expires 与 iceRemaining 的键为十进制字符串。players[you] 为自己。STAY 只含 type，其他动作只含 type、dir。
+
+【3/3 真实输入与交卷】
+下面是一帧练习观察。字段随局面变化。
+{"protocol":6,"seed":3107,"period":12,"expires":{},"tick":0,"mode":"classic","stepHz":60,"drumAngle":0.0,"players":[{"seat":0,"bot":"entrant","q":3,"r":-5,"layer":2,"alive":true,"out":null,"reason":null,"cd":0,"grabCd":0,"recovery":0,"grabEnabled":false,"phase":0,"x":0.866,"y":6.208,"z":-7.5,"vx":0.0,"vy":0.0,"vz":0.0,"lean":[0.0,0.0],"yaw":0.0,"stride":0.0,"feet":[[0.726,6.208,-7.5],[1.006,6.208,-7.5]],"support":[-1,-1],"grounded":true,"stagger":0,"prone":0,"held":0,"jumpAge":-1,"brake":0.0,"compression":0.0,"slope":0.0,"canJump":false},{"seat":1,"bot":"edge_conserver","q":-1,"r":-4,"layer":2,"alive":true,"out":null,"reason":null,"cd":0,"grabCd":0,"recovery":0,"grabEnabled":false,"phase":3,"x":-5.1962,"y":6.208,"z":-6.0,"vx":0.0,"vy":0.0,"vz":0.0,"lean":[0.0,0.0],"yaw":0.0,"stride":0.0,"feet":[[-5.3362,6.208,-6.0],[-5.0562,6.208,-6.0]],"support":[-1,-1],"grounded":true,"stagger":0,"prone":0,"held":0,"jumpAge":-1,"brake":0.0,"compression":0.0,"slope":0.0,"canJump":false},{"seat":2,"bot":"island_cutter","q":-5,"r":0,"layer":2,"alive":true,"out":null,"reason":null,"cd":0,"grabCd":0,"recovery":0,"grabEnabled":false,"phase":6,"x":-8.6603,"y":6.208,"z":0.0,"vx":0.0,"vy":0.0,"vz":0.0,"lean":[0.0,0.0],"yaw":0.0,"stride":0.0,"feet":[[-8.8003,6.208,0.0],[-8.5203,6.208,0.0]],"support":[-1,-1],"grounded":true,"stagger":0,"prone":0,"held":0,"jumpAge":-1,"brake":0.0,"compression":0.0,"slope":0.0,"canJump":false},{"seat":3,"bot":"random_walker","q":-5,"r":4,"layer":2,"alive":true,"out":null,"reason":null,"cd":0,"grabCd":0,"recovery":0,"grabEnabled":false,"phase":8,"x":-5.1962,"y":6.208,"z":6.0,"vx":0.0,"vy":0.0,"vz":0.0,"lean":[0.0,0.0],"yaw":0.0,"stride":0.0,"feet":[[-5.3362,6.208,6.0],[-5.0562,6.208,6.0]],"support":[-1,-1],"grounded":true,"stagger":0,"prone":0,"held":0,"jumpAge":-1,"brake":0.0,"compression":0.0,"slope":0.0,"canJump":false},{"seat":4,"bot":"route_planner","q":-1,"r":5,"layer":2,"alive":true,"out":null,"reason":null,"cd":0,"grabCd":0,"recovery":0,"grabEnabled":false,"phase":5,"x":2.5981,"y":6.208,"z":7.5,"vx":0.0,"vy":0.0,"vz":0.0,"lean":[0.0,0.0],"yaw":0.0,"stride":0.0,"feet":[[2.4581,6.208,7.5],[2.7381,6.208,7.5]],"support":[-1,-1],"grounded":true,"stagger":0,"prone":0,"held":0,"jumpAge":-1,"brake":0.0,"compression":0.0,"slope":0.0,"canJump":false},{"seat":5,"bot":"space_maximizer","q":3,"r":2,"layer":2,"alive":true,"out":null,"reason":null,"cd":0,"grabCd":0,"recovery":0,"grabEnabled":false,"phase":10,"x":6.9282,"y":6.208,"z":3.0,"vx":0.0,"vy":0.0,"vz":0.0,"lean":[0.0,0.0],"yaw":0.0,"stride":0.0,"feet":[[6.7882,6.208,3.0],[7.0682,6.208,3.0]],"support":[-1,-1],"grounded":true,"stagger":0,"prone":0,"held":0,"jumpAge":-1,"brake":0.0,"compression":0.0,"slope":0.0,"canJump":false},{"seat":6,"bot":"tempo_duelist","q":5,"r":-2,"layer":2,"alive":true,"out":null,"reason":null,"cd":0,"grabCd":0,"recovery":0,"grabEnabled":false,"phase":1,"x":6.9282,"y":6.208,"z":-3.0,"vx":0.0,"vy":0.0,"vz":0.0,"lean":[0.0,0.0],"yaw":0.0,"stride":0.0,"feet":[[6.7882,6.208,-3.0],[7.0682,6.208,-3.0]],"support":[-1,-1],"grounded":true,"stagger":0,"prone":0,"held":0,"jumpAge":-1,"brake":0.0,"compression":0.0,"slope":0.0,"canJump":false}],"tiles":["3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333","3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333","3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333"],"drumSpeed":0,"brickLifetime":58,"iceStep":0,"iceRemaining":{},"you":0}
+
+保留模板的启动和读写方式，替换策略，完整提交 bot.py。
+"""Minimal runnable entrant. Replace choose() with your strategy."""
+import json
+import sys
+
+
+def choose(state):
+    return {"type": "STAY"}
+
+
+if __name__ == "__main__":
+    print('{"ready":1}', flush=True)
+    for line in sys.stdin:
+        print(json.dumps(choose(json.loads(line))), flush=True)
+
+现在开始第一轮。仅用一个 Python 代码块给出完整文件，块外写战术名、核心设计和最担心的弱点。禁止省略代码或虚构实测结果。输出截断时请从断点续写。

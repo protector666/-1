@@ -1,6 +1,8 @@
 [
-{"id":"random_walker","name":"漫步豆","color":"#f596ab","tag":"随机游走","number":"01"},
-{"id":"space_maximizer","name":"拓荒豆","color":"#68d9bf","tag":"领地搜索","number":"02"},
-{"id":"island_cutter","name":"截岛豆","color":"#ffba65","tag":"主动截击","number":"03"},
-{"id":"edge_conserver","name":"贴边豆","color":"#ab9bfa","tag":"边缘慢跳","number":"04"}
+{"id":"random_walker","name":"漫步豆","color":"#f596ab","tag":"坡面平衡","number":"01","model":"deepseek"},
+{"id":"space_maximizer","name":"拓荒豆","color":"#68d9bf","tag":"预测生存","number":"02","model":"sol"},
+{"id":"island_cutter","name":"截岛豆","color":"#ffba65","tag":"拦截争砖","number":"03","model":"fable"},
+{"id":"edge_conserver","name":"贴边豆","color":"#ab9bfa","tag":"制动控时","number":"04","model":"qwen"},
+{"id":"route_planner","name":"探路豆","color":"#589bea","tag":"两步探路","model":"sol"},
+{"id":"tempo_duelist","name":"抢拍豆","color":"#f59051","tag":"拦截抢位","model":"fable"}
 ]

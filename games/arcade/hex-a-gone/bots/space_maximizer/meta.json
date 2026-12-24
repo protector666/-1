@@ -1,1 +1,1 @@
-{"id":"space_maximizer","name":"拓荒豆","character":"space_maximizer","kind":"baseline","model":"house-v1","command":["{python}","-u","bot.py"]}
+{"id":"space_maximizer","name":"拓荒豆","character":"space_maximizer","kind":"baseline","model":"house-v2","command":["{python}","-u","bot.py"]}

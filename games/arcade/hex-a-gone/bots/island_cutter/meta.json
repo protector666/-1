@@ -1,1 +1,1 @@
-{"id":"island_cutter","name":"截岛豆","character":"island_cutter","kind":"baseline","model":"house-v1","command":["{python}","-u","bot.py"]}
+{"id":"island_cutter","name":"截岛豆","character":"island_cutter","kind":"baseline","model":"house-v2","command":["{python}","-u","bot.py"]}

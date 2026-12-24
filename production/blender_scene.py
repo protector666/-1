@@ -14,9 +14,9 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = "BLENDER_EEVEE_NEXT"
 scene.eevee.taa_render_samples = 16
-scene.render.resolution_x, scene.render.resolution_y = 1920,1080
+scene.render.resolution_x, scene.render.resolution_y = timeline.get("resolution", [1920,1080])
 scene.render.resolution_percentage = 100
-scene.render.fps = 30
+scene.render.fps = timeline["fps"]
 scene.render.image_settings.file_format = "PNG"
 scene.render.image_settings.color_mode = "RGB"
 scene.render.image_settings.compression = 12
@@ -105,12 +105,14 @@ for x,y,z,r in [(-18,9,-5,5),(14,14,-6,6),(-20,-8,-6,4),(5,23,-7,8),(-7,16,-6,5)
     for dx,dy,scale in [(0,0,1),(.7,.1,.66),(-.68,.06,.76)]:
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=1,location=(x+dx*r,y+dy*r,z))
         o=bpy.context.object;o.scale=(r*scale,r*scale*.68,r*scale*.38);o.data.materials.append(cloudmat)
-models={"random_walker":"deepseek","space_maximizer":"sol","island_cutter":"fable","edge_conserver":"qwen"}
-cast=[]
-for a in timeline["frames"][0]["actors"]:
-    name=models.get(a["bot"],"sol")
+models=timeline["models"]
+cast={}
+for a in (actor for frame in timeline["frames"] for actor in frame["actors"]):
+    key=(a["seat"],a["bot"])
+    if key in cast:continue
+    model_file=models[a["bot"]]
     before=set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT/"web/public/characters"/(name+".glb")))
+    bpy.ops.import_scene.gltf(filepath=model_file)
     parts=set(bpy.data.objects)-before
     body=obj("Seat "+str(a["seat"]+1),None)
     for o in parts:
@@ -129,9 +131,9 @@ for a in timeline["frames"][0]["actors"]:
     marker=obj("landing",None)
     bpy.ops.mesh.primitive_torus_add(major_segments=24,minor_segments=5,major_radius=.52,minor_radius=.035)
     ring=bpy.context.object;ring.parent=marker;ring.data.materials.append(material("landing light",(.98,.92,.33)))
-    text=bpy.data.curves.new("seat label","FONT");text.body=f"{a['seat']+1:02}";text.align_x="CENTER";text.size=.32;text.extrude=.008
+    text=bpy.data.curves.new("seat label","FONT");text.body=f"{a['seat']+1:02}";text.align_x="CENTER";text.size=.37;text.extrude=.008
     label=obj("Seat label",text);label.data.materials.append(material("number",(.12,.065,.20)))
-    cast.append((body,nodes,label,marker))
+    cast[key]=(body,nodes,label,marker)
 
 def apply(frame):
     shown=set()
@@ -148,14 +150,37 @@ def apply(frame):
         if key not in shown:o.hide_render=c.hide_render=True
     camera=frame["camera"]
     target=Vector(coord(*camera["target"]))
-    cam.location=target+Vector((4.6,-15,12.5));cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
+    cam.location=target+Vector((0,-15,2) if camera.get("sideView") else (4.6,-15,12.5));cam.rotation_euler=(target-cam.location).to_track_quat("-Z","Y").to_euler()
     cam.data.ortho_scale=camera["width"]
-    for a,(body,nodes,label,marker) in zip(frame["actors"],cast):
+    for body,nodes,label,marker in cast.values():
+        body.scale=marker.scale=(.00001,)*3
+        label.hide_render=True
+    for a in frame["actors"]:
+        body,nodes,label,marker=cast[a["seat"],a["bot"]]
         size=1.57 if a["visible"] else .00001
-        body.location=coord(a["x"],a["y"],a["z"]);body.rotation_euler=(a["tilt"]+a["pitch"],0,a["yaw"])
-        body.scale=(size,size,size*a["squash"])
+        body.location=coord(a["x"],a["y"],a["z"]);body.rotation_euler=(a["tilt"]+a["pitch"],-a.get("roll",0),a["yaw"])
+        if a.get("hip"):
+            # Blender intrinsic Z then Y then X matches Three's world tilt followed by local yaw.
+            body.rotation_mode="ZYX"
+            body.rotation_euler=(a["tilt"],-a["roll"],a["yaw"])
+            hip=Vector((0,0,a["hip"]))
+            body.location += hip-body.rotation_euler.to_matrix() @ hip
+        narrow=1.05/1.57 if "feet" in a else 1
+        body.scale=(size*narrow,size*narrow,size*a["squash"])
         for part,rot in (("footA",a["leg"]),("footB",-a["leg"]),("armA",-a["leg"]*.74+a["arm"]),("armB",a["leg"]*.74+a["arm"])):
             if part in nodes:nodes[part].rotation_euler.x=rot
+        if "feet" in a and a["visible"]:
+            sides=("footB","footA") if math.cos(a["yaw"])>=0 else ("footA","footB")
+            for part,foot in zip(sides,a["feet"]):
+                node=nodes.get(part)
+                if node is None:continue
+                parent=node.parent
+                matrix=node.matrix_parent_inverse.copy()
+                while parent is not None:
+                    matrix=parent.matrix_basis @ matrix
+                    parent=parent.parent
+                x,y,z=foot
+                node.location=matrix.inverted_safe() @ Vector(coord(x,y+.19,z))
         label.hide_render=not a["visible"]
         label.location=body.location+Vector((0,0,1.9));label.rotation_euler=cam.rotation_euler
         marker.scale=(1,1,1) if a["landing"] else (.00001,)*3

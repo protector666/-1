@@ -15,16 +15,23 @@ class BotProcess:
         self.process = None
         self.consecutive = 0
 
-    def _start(self):
+    def _spawn(self):
         env = {k:v for k,v in os.environ.items() if k.upper() in
                {"PATH","SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LC_ALL","LD_LIBRARY_PATH"}}
         env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", PYTHONHASHSEED="0")
-        proc = subprocess.Popen(self.cmd, cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        return subprocess.Popen(self.cmd, cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, env=env, bufsize=0)
+
+    def _start(self):
+        proc = self._spawn()
         self.process = proc
         self.requests, self.responses = queue.Queue(), queue.Queue()
+        self.start_error = None
         def exchange(requests, responses):
             try:
+                if getattr(self, "initial", None):
+                    proc.stdin.write(self.initial)
+                    proc.stdin.flush()
                 while True:
                     # Buffered reader provides bounded line reads without a syscall for each byte.
                     line = reader.readline(4097)
@@ -46,7 +53,9 @@ class BotProcess:
         self.thread = threading.Thread(target=exchange, args=(self.requests,self.responses), daemon=True)
         self.thread.start()
         line = self.responses.get(timeout=5)
-        if line is None or json.loads(line) != {"ready":1}:
+        if line and line.startswith(b"CHECK "):
+            self.start_error = line[6:300].decode("utf8","replace").strip()
+        if line is None or self.start_error or json.loads(line) != {"ready":1}:
             raise ValueError("bad_handshake")
 
     def close(self):

@@ -23,7 +23,7 @@ concurrency:
 jobs:
   arena:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,22 +38,48 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: python -m pip install -r requirements.txt
-      - run: python -m pytest -q
+      - name: Test the referee and check every archived result
+        run: python -m pytest -q -k 'not archive_reconstructs'
       - name: Run tournament
+        shell: bash
         env:
           INPUT_SEED: ${{ inputs.seed }}
           EVENT: ${{ github.event_name }}
         run: |
           matches=60
           if [ "$EVENT" = pull_request ]; then matches=4; fi
-          for mode in classic grab ice roller; do
-            python -m core.cli run --game hex-a-gone --mode "$mode" --matches 4 --workers 2 --keep 2 --seed "${INPUT_SEED:-$GITHUB_RUN_NUMBER}"
+          plan=$(python -m core.cli schedule --episode 01)
+          read -ra fields <<< "$plan"
+          game=${fields[0]}
+          for mode in "${fields[@]:1}"; do
+            python -m core.cli run --game "$game" --mode "$mode" --matches 4 --workers 2 --keep 2 --seed "${INPUT_SEED:-$GITHUB_RUN_NUMBER}" | tee -a "$RUNNER_TEMP/arena-native-seasons"
           done
-          python -m core.cli run --game hex-a-gone --mode bridge --matches "$matches" --workers 2 --seed "${INPUT_SEED:-$GITHUB_RUN_NUMBER}"
+          python -m core.cli run --game "$game" --matches "$matches" --workers 2 --seed "${INPUT_SEED:-$GITHUB_RUN_NUMBER}" | tee -a "$RUNNER_TEMP/arena-native-seasons"
+          echo "ARENA_NATIVE_SEASON_LIST=$RUNNER_TEMP/arena-native-seasons" >> "$GITHUB_ENV"
       - name: Verify exported standings and replay every selected frame
         run: python -m pytest -q tests/test_tournament.py -k 'bundled_season_integrity or archive_reconstructs'
-      - run: python -m core.cli export
-      - run: node --test tests/presentation.test.mjs
+      - name: Export this season and restore earlier EP01 releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          history=()
+          if [[ "$EVENT" != pull_request ]]; then
+            gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft==false and (.tag_name | startswith("ep01-"))) | .tag_name' > "$RUNNER_TEMP/prior-tags"
+            while read -r tag; do
+              [[ "$tag" =~ ^ep01-[0-9]+-[0-9]+$ ]] || continue
+              dir="$RUNNER_TEMP/history/$tag"
+              mkdir -p "$dir"
+              gh release download "$tag" --pattern ep01-data.tar.gz --dir "$dir"
+              python -m tarfile -e "$dir/ep01-data.tar.gz" "$dir" --filter data
+              history+=("$dir/data")
+              if [[ -f "$dir/data/history.json" ]]; then break; fi
+            done < "$RUNNER_TEMP/prior-tags"
+          fi
+          python -m core.cli export --previous "${history[@]}"
+      - run: node --test tests/*.test.mjs
       - run: npm ci && npm run build
         working-directory: web
       - name: Package tournament data

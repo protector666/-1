@@ -9,6 +9,7 @@ import random
 import shutil
 import subprocess
 import wave
+import gzip
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -59,7 +60,9 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
     for shot in timeline["titles"]:
         times=timestamp(shot["start"])+","+timestamp(shot["end"])
         number=timeline["match"].split("-")[-1].lstrip("0")
-        lines.append(f"Dialogue: 0,{times},Header,,0,0,0,,豆场   /   EP01    第 {number} 场")
+        if not shot.get("overlay"):
+            edition=timeline.get("edition","")
+            lines.append(f"Dialogue: 0,{times},Header,,0,0,0,,豆场   /   EP01    第 {number} 场    {edition}")
         if shot["caption"]:
             lines.append(f"Dialogue: 0,{times},Caption,,0,0,0,,{shot['title']}    {shot['caption']}")
     target.write_text("\n".join(lines),encoding="utf-8-sig")
@@ -83,7 +86,12 @@ def main():
             p.error("需要 FFmpeg 或 pip install imageio-ffmpeg")
     movie=args.output.resolve();movie.parent.mkdir(parents=True,exist_ok=True)
     files=[args.replay,Path(__file__),ROOT/"production/bake.mjs",ROOT/"production/blender_scene.py",
-           ROOT/"web/src/renderers/timeline.mjs",*sorted((ROOT/"web/public/characters").glob("*.glb"))]
+           ROOT/"web/src/renderers/timeline.mjs",ROOT/"web/src/renderers/commentary.mjs",*sorted((ROOT/"web/public/characters").glob("*.glb"))]
+    if args.replay.name.endswith(".gz"):
+        with gzip.open(args.replay, "rt", encoding="utf8") as stream:
+            identities=json.load(stream).get("characters")
+        if identities:
+            files.extend(sorted((args.replay.parent.parent/"models").glob("*.glb")))
     cachekey=hashlib.sha256(b"".join(f.read_bytes() for f in files)+str(args.showcase).encode()).hexdigest()[:14]
     work=ROOT/".cache"/"movie"/cachekey;work.mkdir(parents=True,exist_ok=True)
     bake=work/"poses.json"
@@ -93,7 +101,7 @@ def main():
     captions(timeline,work/"broadcast.ass")
     subprocess.run([args.blender,"-b","--factory-startup","--python-exit-code","1","-P",ROOT/"production/blender_scene.py","--",bake,work],check=True)
     temp=work/"encoded.mp4"
-    subprocess.run([args.ffmpeg,"-hide_banner","-loglevel","error","-y","-framerate","30","-start_number","1",
+    subprocess.run([args.ffmpeg,"-hide_banner","-loglevel","error","-y","-framerate",str(timeline["fps"]),"-start_number","1",
                     "-i",str(work/"frame-%04d.png"),"-i",str(work/"effects.wav"),"-vf","ass=broadcast.ass","-c:v","libx264","-crf","18",
                     "-pix_fmt","yuv420p","-c:a","aac",*film_metadata(timeline["match"]),
                     "-movflags","+faststart","-shortest",str(temp)],check=True,cwd=work)

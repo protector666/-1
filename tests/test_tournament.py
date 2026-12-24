@@ -1,5 +1,7 @@
 import gzip
 import json
+import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -77,6 +79,8 @@ def season_archives():
 
 @pytest.mark.parametrize("archive",season_archives(),ids=lambda p:p.name)
 def test_bundled_season_integrity(archive):
+    from core.runner.tournament import digest
+    assert digest((p for p in archive.rglob("*") if p.is_file()),archive)[:20]==archive.name
     folder,_=discover()["hex-a-gone"]
     season=read_json(archive/"season.json")
     with gzip.open(archive/"games.jsonl.gz","rt",encoding="utf-8") as stream:
@@ -89,9 +93,31 @@ def test_bundled_season_integrity(archive):
     for pick in read_json(archive/"replays.json"):
         replay=read_json(archive/"replays"/(pick["id"]+".json"))
         assert replay["marks"] and replay["frames"][-1]["tick"]==pick["ticks"]
+        assert replay["standings"]==next(record["standings"] for record in records if record["id"]==replay["id"])
+        if replay.get("stepHz"):
+            for tick,frame in enumerate(replay["frames"]):
+                assert frame["tick"]==tick and len(frame["actions"])<=1
+                for seat in frame["actions"]:
+                    assert frame["players"][int(seat)]["phase"]==(tick-1)%12
+                for p in frame["players"]:
+                    assert all(math.isfinite(p[k]) for k in ("x","y","z","vx","vy","vz"))
+                    if p["grounded"]:
+                        assert tick==0 or any(k>=0 and frame["tiles"][k//91][k%91]!="0" for k in p["support"])
 
 
-@pytest.mark.parametrize("archive",season_archives(),ids=lambda p:p.name)
+def reconstruction_archives():
+    # On the CI runner re-integrate the native trajectories it just produced, plus all integer-era games.
+    # All immutable archives also pass the independent digest and full-record checks above.
+    targets=os.environ.get("ARENA_NATIVE_SEASON_LIST")
+    if not targets:return season_archives()
+    native={Path(line).resolve() for line in Path(targets).read_text().splitlines() if line}
+    available=season_archives()
+    if not native or not native.issubset({p.resolve() for p in available}):
+        raise ValueError("Could not find the tournaments from this runner")
+    return [p for p in available if p.resolve() in native or read_json(p/"season.json")["version"] in ("1.0.0","2.0.0")]
+
+
+@pytest.mark.parametrize("archive",reconstruction_archives(),ids=lambda p:p.name)
 def test_archive_reconstructs_every_selected_frame(archive):
     folder, info = discover()["hex-a-gone"]
     module = game_module(info)

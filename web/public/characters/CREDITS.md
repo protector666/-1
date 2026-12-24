@@ -1,6 +1,6 @@
 # 署名 / Credits
 
-本期使用 sol、qwen、fable、deepseek 四个 GLB 角色。它们分别用作空间探索、边缘保留、岛屿切割和随机游走四种程序化陪练的外观。[上游角色目录](https://github.com/chen-006/meow-ai-arena/tree/HEAD/characters) · [上游署名原文](https://github.com/chen-006/meow-ai-arena/blob/HEAD/characters/CREDITS.md) · [随包 MIT 许可](LICENSE.txt)
+S4 另使用用户提供的 gemini_hydrogen（免费版）和 gemini_carbon（嘉宾），来源及许可同下。原有四个 GLB 角色为 sol、qwen、fable、deepseek。它们分别用作空间探索、边缘保留、岛屿切割和随机游走四种程序化陪练的外观。[上游角色目录](https://github.com/chen-006/meow-ai-arena/tree/HEAD/characters) · [上游署名原文](https://github.com/chen-006/meow-ai-arena/blob/HEAD/characters/CREDITS.md) · [随包 MIT 许可](LICENSE.txt)
 
 **角色形象设计参考：小叶子XIYZ（B 站）；美术和制作：喵了个猫了个咪了个猫。**
 从第 10 集起的新形象参考自小叶子XIYZ 的设计，由节目组制作；体素小人是节目组照这些新立绘（[art/](https://github.com/chen-006/meow-ai-arena/blob/HEAD/art/README.md)）做的。以 [MIT 许可](LICENSE.txt) 发布，使用时请写上上面这一行并附仓库链接 `https://github.com/chen-006/meow-ai-arena`。

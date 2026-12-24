@@ -1,4 +1,5 @@
 import importlib
+import gzip
 import json
 import re
 from pathlib import Path
@@ -8,6 +9,9 @@ SLUG = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 
 
 def read_json(path):
+    packed=path if path.suffix==".gz" else path.with_suffix(path.suffix+".gz")
+    if path.suffix==".gz" or (not path.exists() and packed.is_file()):
+        with gzip.open(packed,"rt",encoding="utf-8") as stream:return json.load(stream)
     return json.loads(path.read_text(encoding="utf-8"))
 
 

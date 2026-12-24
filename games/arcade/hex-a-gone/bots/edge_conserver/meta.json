@@ -1,1 +1,1 @@
-{"id":"edge_conserver","name":"贴边豆","character":"edge_conserver","kind":"baseline","model":"house-v1","command":["{python}","-u","bot.py"]}
+{"id":"edge_conserver","name":"贴边豆","character":"edge_conserver","kind":"baseline","model":"house-v2","command":["{python}","-u","bot.py"]}

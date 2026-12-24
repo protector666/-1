@@ -4,7 +4,8 @@ import { layerColors, layerNames, matchNo } from "./types";
 import { renderers } from "./renderers";
 import { Icon } from "./Icons";
 import {MatchScene} from "./components/MatchScene";
-import {soundsBetween,secondsPerTick} from "./renderers/timeline.mjs";
+import {commentary,markerText} from "./renderers/commentary.mjs";
+import {soundsBetween,tickDuration} from "./renderers/timeline.mjs";
 const cueNotes:Record<string,number[]>={step:[145,76,.07],land:[185,65,.10],jump:[360,790,.16],fall:[510,90,.36],grab:[180,270,.12],crack:[600,120,.09]};
 
 export function Board({
@@ -58,11 +59,13 @@ export function Stage({
   const [showExit, setShowExit] = useState(false);
   const [camera,setCamera]=useState(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches?"wide":"director");
   const [sound,setSound]=useState(false);
+  const secondsPerTick=tickDuration(replay),displayFps=replay.stepHz||30;
   const [fallback,setFallback]=useState(false);
   const audio=useRef<AudioContext|null>(null);
   const tick = Math.min(Math.floor(pos), replay.ticks),
     frame = replay.frames[tick],
     alive = frame.players.filter((p) => p.alive).length;
+  const caption=commentary(replay).captions.find(c=>tick>=c.tick && tick<c.end);
   const layers=replay.mode==="roller"?[0]:[2,1,0];
   const layerName=(z:number)=>replay.mode==="roller"?"筒面":layerNames[z];
   const sounded=useRef(0);
@@ -173,9 +176,12 @@ export function Stage({
           <strong>{String(alive).padStart(2, "0")}</strong>
           <span>/ {String(frame.players.length).padStart(2, "0")}</span>
         </div>
+        {caption && <div className="referee-line">{caption.line}</div>}
         <div className="stage-caption">
           <span className="cross">⌖</span>{" "}
           {camera==="free"&&!fallback?"拖动旋转 · 滚轮缩放":layer < 0 ? "全景机位" : layerName(layer)+"机位"}
+          {frame.iceStep && replay.mode==="ice" ? " · 中层余冰 "+frame.tiles[1].replaceAll("0","").length+" 块" : ""}
+          {frame.drumSpeed && replay.mode==="roller" ? " · 筒面余砖 "+frame.tiles[0].replaceAll("0","").length+" 块" : ""}
         </div>
         <div className="tick-hud">TICK {String(tick).padStart(3, "0")}</div>
         {pos === replay.ticks && <div className="winner-hud" role="status">
@@ -211,8 +217,8 @@ export function Stage({
                 key={i}
                 style={{ left: (m.tick / replay.ticks) * 100 + "%" }}
                 onClick={() => seek(m.tick)}
-                title={m.tag + " · Tick " + m.tick}
-                aria-label={m.tag + " " + m.tick}
+                title={markerText(replay,m) + " · Tick " + m.tick}
+                aria-label={markerText(replay,m) + " " + m.tick}
               />
             ))}
           </div>
@@ -230,7 +236,7 @@ export function Stage({
             aria-label="上一帧"
             title="上一画面帧，Shift 点击回到上一回合"
             disabled={pos === 0}
-            onClick={e => seek(e.shiftKey?Math.ceil(pos)-1:pos-1/(30*secondsPerTick))}
+            onClick={e => seek(e.shiftKey?Math.ceil(pos)-1:pos-1/(displayFps*secondsPerTick))}
           >
             <Icon name="prev" size={16} />
           </button>
@@ -239,7 +245,7 @@ export function Stage({
             aria-label="下一帧"
             disabled={tick === replay.ticks}
             title="下一画面帧，Shift 点击进入下一回合"
-            onClick={e => seek(e.shiftKey?tick+1:pos+1/(30*secondsPerTick))}
+            onClick={e => seek(e.shiftKey?tick+1:pos+1/(displayFps*secondsPerTick))}
           >
             <Icon name="next" size={16} />
           </button>

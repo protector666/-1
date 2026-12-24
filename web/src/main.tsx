@@ -3,9 +3,10 @@ import { createRoot } from "react-dom/client";
 import { games as loadGames, roster } from "./data";
 import { Bean, Icon } from "./Icons";
 import { Loading, useLoad } from "./components/Loading";
-import { Rules } from "./components/Rules";
+import {episodes, genericEpisode} from "./episodes";
 import { Lobby } from "./pages/Lobby";
-import { Watch } from "./pages/Watch";
+
+import {ContactTrial} from "./pages/ContactTrial";
 import type { Character } from "./types";
 import "./style.css";
 function App() {
@@ -29,6 +30,7 @@ function App() {
   // The first release used match-only links; newly generated links include the season.
   const legacy = requested && !archive && game?.id==="hex-a-gone"
     ? game.seasons?.find(s=>s.version==="1.0.0") : undefined;
+  const {Watch,Rules}=episodes[game?.id||""]||genericEpisode;
   const season = legacy || game?.seasons?.find(s=>s.season===(archive||game.season));
   return (
     <>
@@ -61,7 +63,7 @@ function App() {
         </div>
       </header>
       {data.value ? (
-        lobby ? (
+        ["#contact-trial","#jump-trial","#contact-v4"].includes(hash) ? <ContactTrial key={hash} kind={hash==="#jump-trial"?"jumps":hash==="#contact-v4"?"contact":"legacy"}/> : lobby ? (
           <Lobby items={data.value.items} />
         ) : game && (!archive || season) ? (
           <Watch

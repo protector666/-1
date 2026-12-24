@@ -22,9 +22,13 @@ def data(key: str, season: str, resource: str):
     entry = discover().get(key)
     import re
     if (not entry or not re.fullmatch(r"[a-f0-9]{20}",season)
-            or not re.fullmatch(r"(season|leaderboard|replays|replays/match-[0-9]+)\.json|games\.jsonl\.gz",resource)):
+            or not re.fullmatch(r"(season|leaderboard|replays|replays/match-[0-9]+)\.json|models/[a-f0-9]{64}\.glb|games\.jsonl\.gz",resource)):
         raise HTTPException(404)
     path = entry[0]/"results"/"seasons"/season/resource
+    if not path.is_file() and resource.startswith("replays/"):
+        packed=path.with_suffix(".json.gz")
+        if packed.is_file():
+            return FileResponse(packed,media_type="application/json",headers={"Content-Encoding":"gzip"})
     if not path.is_file():
         raise HTTPException(404)
     return FileResponse(path)

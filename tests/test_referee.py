@@ -1,7 +1,7 @@
 import importlib
 import pytest
 
-g = importlib.import_module("games.arcade.hex-a-gone.engine")
+g = importlib.import_module("games.arcade.hex-a-gone.engine_v2")
 
 
 def engine():

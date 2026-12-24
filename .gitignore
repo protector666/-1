@@ -4,9 +4,11 @@ __pycache__/
 .pytest-arena-tmp/
 node_modules/
 dist/
+web/dist-desk/
 games/*/*/results/.run-*/
 *.log
 .cache/
+.local-arena/
 web/public/data/
 playwright-report/
 test-results/

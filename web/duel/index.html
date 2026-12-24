@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>豆场 · 同场对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101323;color:#f4f3ff;font:15px/1.55 "Microsoft YaHei",sans-serif}
+main{width:min(96%,1530px);margin:auto;padding:30px 10px}header,nav,.row,.strip,.status,.rail{display:flex;align-items:center;gap:12px}
+header,.row,.status{justify-content:space-between}header{flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:clamp(23px,2.3vw,36px);margin:0;letter-spacing:.03em}small,footer,.status{color:#b4bdd7}small{letter-spacing:.06em}
+nav,button,select,.panel,.rail{border-radius:11px}nav{background:#1d233a;padding:5px;gap:2px}
+button,select{appearance:none;cursor:pointer;background:#252c47;color:#e5e9ff;border:1px solid #37405a;font-size:14px;font-weight:600;padding:10px 16px;font-family:inherit}
+button:hover,select:hover{background:#394264}button:focus-visible,select:focus-visible{outline:3px solid #ffce69}
+nav button{background:none;border:none;padding:11px 22px;font-size:15px}nav [aria-pressed=true],#play{background:#a5f5d5;color:#102c2e;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.panel{background:#1c2139;min-width:0;overflow:hidden;border:1px solid #303852;--tint:#ffcd99}.panel+.panel{--tint:#91f1da}
+.row,.status,.note{padding:12px 16px}.row{border-top:3px solid var(--tint);gap:5px}.row b{color:var(--tint);white-space:nowrap}.row span{font-size:13px;color:#d6d9ed;text-align:right}
+.view{background:linear-gradient(155deg,#afbaee,#eedbf4);position:relative;aspect-ratio:16/9}
+canvas{display:block;width:100%;height:100%}.clock{position:absolute;top:10px;right:10px;background:#16172fd9;padding:4px 9px;color:white;border-radius:6px;font-size:12px}
+.status{font-size:13px;padding-bottom:0;gap:5px}.note{font-weight:600;min-height:52px;color:var(--tint)}
+.rail{flex-wrap:wrap;background:#1c2139;padding:15px 16px;margin-top:15px}.rail button{padding:9px 14px}input{min-width:150px;flex:1;accent-color:#8dedcf;cursor:pointer}
+output,.clock,.status{font-variant-numeric:tabular-nums}output{color:#92f1d3;min-width:115px}#cues{flex-wrap:wrap;margin:15px 0 20px;gap:8px}
+#cues button{font-size:13px;background:transparent}#cues button:hover{background:#2c3555}#cues i{color:#95a8d4;font:13px monospace;margin-right:8px}
+footer{font-size:12px;line-height:1.9}pre{white-space:pre-wrap}a{color:#b4bdd7}
+@media(max-width:820px){main{padding:14px 3px}.grid{grid-template-columns:1fr;gap:10px}.row,.status,.note{padding:6px 10px}.row span,.status{font-size:12px}.note{min-height:0;font-size:13px}.rail{padding:9px;gap:5px;position:sticky;bottom:0;z-index:5}.rail input{order:-1;flex-basis:100%}nav button{padding:7px 14px}.rail button,select{padding:8px}header{gap:8px;margin-bottom:10px}}
+</style>
+<main>
+<header><div><small>豆场　/　EP 01　　陪练实赛　 ·　种子 4101</small><h1>同场对照</h1></div><nav aria-label="选择赛制"></nav></header>
+<section class="grid"></section>
+<div class="rail"><button id="play">播放</button><button id="prev" aria-label="上一帧">−1 帧</button><button id="next" aria-label="下一帧">+1 帧</button>
+<input type="range" min="0" max="1" value="0" id="time" aria-label="同步进度"><output></output>
+<select id="rate" aria-label="速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select>
+<button id="view">导播镜头</button></div>
+<div id="cues" class="strip"></div>
+<footer><div id="guide">正在载入本地赛季…</div>
+<div>空格播放或暂停，左右方向键逐帧。两侧共用比赛时钟，较早结束的一侧停在终局。每秒 60 个裁判帧。</div>
+<details><summary>回放来源与角色授权</summary><div id="source"></div>
+角色形象设计参考：小叶子XIYZ（B 站）。美术和制作：喵了个猫了个咪了个猫。<a href="https://github.com/chen-006/meow-ai-arena">meow-ai-arena</a> · Three.js
+<pre></pre></details></footer>
+</main>
+<template id="card"><article class="panel"><div class="row"><b></b><span></span></div><div class="view"><canvas width="960" height="540"></canvas><div class="clock"></div></div><div class="status"></div><div class="note"></div></article></template>
+<script type="application/json" id="bundle">/*__DATA__*/</script><script>/*__PLAYER__*/</script>
+</html>

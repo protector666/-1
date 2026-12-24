@@ -1,0 +1,1 @@
+{"id":"tempo_duelist","name":"抢拍豆","character":"tempo_duelist","kind":"baseline","optIn":true,"model":"Codex · v6 试赛","command":["{python}","-u","bot.py"]}

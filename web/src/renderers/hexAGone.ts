@@ -1,4 +1,5 @@
-import type { Frame, Palette, Replay } from "../types";
+import type { Character, Frame, Palette, Replay } from "../types";
+import {paintSeat} from "./seatBadge";
 import {sample,wideCamera} from "./timeline.mjs";
 type Ctx = CanvasRenderingContext2D;
 const cells: [number, number][] = [];
@@ -175,13 +176,14 @@ function bean(
   c: Ctx,
   x: number,
   y: number,
-  color: string,
+  character: Character | undefined,
   seat: number,
   cd: number,
   s: number,
   leg = 0,
   arm = 0,
 ) {
+  const color = character?.color ?? "#b7a2f4";
   c.save();
   c.translate(x, y);
   c.scale(s, s);
@@ -212,14 +214,9 @@ function bean(
   ellipse(c, 1, -18, 8.2, 6.4, "#fff9ee");
   ellipse(c, -2, -18, 1.25, 2.5, "#28253e");
   ellipse(c, 4, -18, 1.25, 2.5, "#28253e");
-  c.fillStyle = "#342e55";
-  c.beginPath();
-  c.roundRect(-8, -44, 16, 12, 4);
-  c.fill();
-  c.fillStyle = "white";
-  c.font = "bold 9px monospace";
-  c.textAlign = "center";
-  c.fillText(String(seat + 1).padStart(2, "0"), 0, -35);
+  c.translate(-12, -45);
+  c.scale(.25, .25);
+  paintSeat(c,seat,character);
   c.restore();
 }
 export function drawSampled(c:Ctx,replay:Replay,time:number,focus:number,palette:Palette,auto:boolean){
@@ -228,6 +225,7 @@ export function drawSampled(c:Ctx,replay:Replay,time:number,focus:number,palette
   const scale=960/camera.width;
   function project(x:number,y:number,z:number){
     x-=camera.target[0];y-=camera.target[1];z-=camera.target[2];
+    if(replay.sideView)return [480+x*scale,270+(z*2-y*15)/Math.sqrt(229)*scale,(z*15+y*2)/Math.sqrt(229)];
     const near=x*.293+z*.956;
     return [480+(x*.956-z*.293)*scale,270+(near*.623-y*.782)*scale,near*.782+y*.623];
   }
@@ -270,14 +268,16 @@ export function drawSampled(c:Ctx,replay:Replay,time:number,focus:number,palette
         c.ellipse(lx,ly,scale*.52,scale*.29,0,0,Math.PI*2);c.stroke();
       }});
     }
-    if(!a.falling){
+    if(a.shadowVisible??!a.falling){
       const [sx,sy,sd]=project(a.shadow[0],a.shadow[1],a.shadow[2]);
       items.push({depth:sd+.02,paint:()=>ellipse(c,sx,sy,scale*.36,scale*.16,"#36314b55")});
     }
     items.push({depth:depth+.2,paint:()=>{
-      c.save();c.translate(x,y);c.rotate(a.pitch*.83*Math.sin(a.yaw+.35)+.2*Math.sin(a.tilt));
-      const cd=replay.frames[Math.floor(state.time)].players[a.seat].cd;
-      c.scale(1,a.squash);bean(c,0,0,palette[a.bot]?.color||"#b7a2f4",a.seat,cd,scale*.036,a.leg,a.arm);c.restore();
+      c.save();c.translate(x,y);
+      if(a.hip)c.rotate(replay.sideView?-(a.roll||0):-(a.roll||0)*.956-a.tilt*.293);
+      else c.rotate(a.pitch*.83*Math.sin(a.yaw+.35)+.2*Math.sin(a.tilt));
+      const cd=replay.frames[Math.floor(state.time)].players[a.seat].cd*(replay.stepHz?4/54:1);
+      c.scale(1,a.squash);bean(c,0,0,palette[a.bot],a.seat,cd,scale*.036,a.leg,a.arm);c.restore();
     }});
   }
   items.sort((a,b)=>a.depth-b.depth).forEach(item=>item.paint());
@@ -325,11 +325,10 @@ export function drawHex(
       const fall = focus < 0 ? (old.layer - z) * 62 * (1 - f) : 0;
       const x = 480 + dx,
         y = cy + dy - fall - hop;
-      const color = palette[p.bot]?.color ?? "#b7a2f4";
       if (mini) {
         ellipse(c, x, y, 14, 14, "#2a2446");
-        ellipse(c, x, y, 9, 9, color);
-      } else bean(c, x, y, color, p.seat, p.cd, focus < 0 ? 1 : 1.12);
+        ellipse(c, x, y, 9, 9, palette[p.bot]?.color ?? "#b7a2f4");
+      } else bean(c, x, y, palette[p.bot], p.seat, p.cd, focus < 0 ? 1 : 1.12);
     }
   }
 }

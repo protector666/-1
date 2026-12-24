@@ -1,0 +1,194 @@
+{
+  "ice-v5": {
+    "games": 120,
+    "mean": 29.566,
+    "median": 30.0,
+    "timeouts": 99,
+    "underFive": 0,
+    "activeAtThree": 7.942,
+    "seatWins": [
+      16,
+      12,
+      12,
+      16,
+      17,
+      15,
+      15,
+      17
+    ],
+    "policyWins": {
+      "space_maximizer": 53,
+      "edge_conserver": 26,
+      "island_cutter": 17,
+      "random_walker": 24
+    },
+    "perMatch": {
+      "collision": 16.05,
+      "recover": 52.025,
+      "shattered": 5.967,
+      "break": 121.242,
+      "jump": 34.475,
+      "dive": 16.233
+    }
+  },
+  "ice-rules": {
+    "games": 120,
+    "mean": 21.708,
+    "median": 21.492,
+    "timeouts": 8,
+    "underFive": 0,
+    "activeAtThree": 7.942,
+    "seatWins": [
+      19,
+      11,
+      19,
+      13,
+      12,
+      17,
+      13,
+      16
+    ],
+    "policyWins": {
+      "random_walker": 25,
+      "space_maximizer": 43,
+      "edge_conserver": 28,
+      "island_cutter": 24
+    },
+    "perMatch": {
+      "collision": 9.175,
+      "recover": 30.317,
+      "shattered": 10.417,
+      "break": 130.367,
+      "jump": 29.375,
+      "dive": 16.008
+    }
+  },
+  "ice-v6": {
+    "games": 120,
+    "mean": 21.824,
+    "median": 21.492,
+    "timeouts": 8,
+    "underFive": 0,
+    "activeAtThree": 7.942,
+    "seatWins": [
+      17,
+      13,
+      20,
+      13,
+      12,
+      19,
+      11,
+      15
+    ],
+    "policyWins": {
+      "random_walker": 25,
+      "space_maximizer": 40,
+      "island_cutter": 28,
+      "edge_conserver": 27
+    },
+    "perMatch": {
+      "collision": 9.183,
+      "recover": 30.617,
+      "shattered": 10.508,
+      "break": 130.6,
+      "jump": 29.475,
+      "dive": 16.217
+    }
+  },
+  "roller-v5": {
+    "games": 120,
+    "mean": 3.856,
+    "median": 3.225,
+    "timeouts": 0,
+    "underFive": 99,
+    "activeAtThree": 2.25,
+    "seatWins": [
+      10,
+      13,
+      21,
+      14,
+      20,
+      13,
+      18,
+      11
+    ],
+    "policyWins": {
+      "edge_conserver": 26,
+      "space_maximizer": 34,
+      "island_cutter": 23,
+      "random_walker": 37
+    },
+    "perMatch": {
+      "collision": 1.575,
+      "recover": 4.175,
+      "shattered": 0,
+      "break": 19.833,
+      "jump": 2,
+      "dive": 5.633
+    }
+  },
+  "roller-rules": {
+    "games": 120,
+    "mean": 10.385,
+    "median": 9.408,
+    "timeouts": 0,
+    "underFive": 6,
+    "activeAtThree": 6.05,
+    "seatWins": [
+      12,
+      15,
+      11,
+      10,
+      16,
+      14,
+      24,
+      18
+    ],
+    "policyWins": {
+      "random_walker": 39,
+      "edge_conserver": 24,
+      "island_cutter": 29,
+      "space_maximizer": 28
+    },
+    "perMatch": {
+      "collision": 7.275,
+      "recover": 14.9,
+      "shattered": 0,
+      "break": 24.1,
+      "jump": 2.425,
+      "dive": 6.108
+    }
+  },
+  "roller-v6": {
+    "games": 120,
+    "mean": 10.346,
+    "median": 9.4,
+    "timeouts": 0,
+    "underFive": 9,
+    "activeAtThree": 6.417,
+    "seatWins": [
+      19,
+      12,
+      13,
+      14,
+      16,
+      15,
+      21,
+      10
+    ],
+    "policyWins": {
+      "random_walker": 43,
+      "edge_conserver": 28,
+      "space_maximizer": 26,
+      "island_cutter": 23
+    },
+    "perMatch": {
+      "collision": 7.908,
+      "recover": 17.167,
+      "shattered": 0,
+      "break": 25.65,
+      "jump": 2.092,
+      "dive": 6.283
+    }
+  }
+}

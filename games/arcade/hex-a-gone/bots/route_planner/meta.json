@@ -1,0 +1,1 @@
+{"id":"route_planner","name":"探路豆","character":"route_planner","kind":"baseline","optIn":true,"model":"Codex · v6 试赛","command":["{python}","-u","bot.py"]}

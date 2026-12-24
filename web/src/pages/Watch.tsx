@@ -1,5 +1,7 @@
 import {useMemo,useState} from "react";
-import {file} from "../data";
+import {actionsThrough} from "../renderers/actions.mjs";
+import {commentary} from "../renderers/commentary.mjs";
+import {assetUrl,file} from "../data";
 import {Icon,Bean} from "../Icons";
 import {Stage} from "../Stage";
 import {FlatReplay} from "../components/FlatReplay";
@@ -54,15 +56,17 @@ export function Watch({
   const palette=useMemo(()=>{
     const entries:Palette={};
     meta.value?.[0].bots.forEach((bot,i)=>{
-      const ch=characters.find(c=>c.id===(bot.character||bot.id));
+      const snapshot=meta.value?.[0].characters;
+      const ch=snapshot?snapshot[bot.id]:characters.find(c=>c.id===(bot.character||bot.id));
       entries[bot.id]={
-        id:bot.id,name:bot.name,
+        id:ch?.id||bot.id,name:bot.name,
+        modelUrl:ch?.asset?assetUrl(game,ch.asset):undefined,
         color:ch?.color||["#f7a9b6","#7cdaca","#ffd08e","#ac9eea"][i%4],
-        tag:ch?.tag||bot.model||"参赛策略",
+        tag:snapshot?ch?.tag||bot.model||"参赛策略":bot.model||"历史策略",
       };
     });
     return entries;
-  },[meta.value,characters]);
+  },[meta.value,characters,game]);
   if (!game.season)
     return (
       <main>
@@ -120,24 +124,24 @@ function Show({
   const replay = loaded.value,
     frame = replay?.frames[Math.min(tick, replay.ticks)],
     base = season.bots.every((b) => b.kind === "baseline");
-  const recent =
-    replay?.frames
-      .slice(0, (frame?.tick || 0) + 1)
-      .flatMap((f) =>
-        f.events
-          .filter(
-            (e) => e.type === "out" || (e.type === "fall" && Number(e.to) >= 0),
-          )
-          .map((e) => ({ tick: f.tick, e })),
-      )
-      .slice(-2)
-      .reverse() || [];
+  const bulletin=replay?commentary(replay).feed:[];
+  const counts=tab==="actions" && replay?.stepHz?actionsThrough(replay,tick):null;
+  const recent=bulletin.filter(item=>item.tick<=tick).slice(-2).reverse();
+  const inputLabels:Record<string,string>={MOVE:"移动",JUMP:"起跳",DIVE:"飞扑",GRAB:"抓取",STAY:"制动"};
+  const seatInput=new Map<number,string>();
+  if(tab==="seats"&&replay?.stepHz){
+    for(const f of replay.frames.slice(Math.max(0,tick-12),tick+1)){
+      for(const [seat,a] of Object.entries(f.actions)){
+        if(a?.type)seatInput.set(+seat,((f.tick-1)/replay.stepHz).toFixed(2)+" 秒 · "+inputLabels[a.type]);
+      }
+    }
+  }
   return (
     <main>
       <div className="eyeline">
         <span className="ep">EP. {game.episode || "—"}</span>
         <span>{categoryName(game.category)}</span>
-        <i /> <span>{base ? "基准策略赛" : "策略对抗赛"}</span>
+        <i /> <span>{base ? "陪练赛" : "策略对抗赛"}</span>
       </div>
       <div className="title-row">
         <div>
@@ -165,7 +169,10 @@ function Show({
         <label>赛季与玩法 <select aria-label="赛季与玩法" value={game.season||""} onChange={e=>{location.hash="#game/"+game.id+"//"+e.target.value;}}>
           {game.seasons?.map(s=><option value={s.season} key={s.season}>{game.modes?.[s.mode]||s.mode} · v{s.version} · {s.matches} 场 · {s.baseSeed} / {s.season.slice(0,4)}</option>)}
         </select></label>
-        <div className="film-links"><a href="./films/bridge-050.mp4" target="_blank" rel="noreferrer"><Icon name="film" size={15}/> 窄桥 050 全场</a>
+        <div className="film-links"><a href="./films/v6-duel.html" target="_blank" rel="noreferrer">v6 双屏对照</a><a href="./films/v6-roller-002.mp4" target="_blank" rel="noreferrer">v6 滚筒决胜</a><a href="./films/v5-tactics-roller-003.mp4" target="_blank" rel="noreferrer">新陪练滚筒全场</a><a href="./films/v5-compare.mp4" target="_blank" rel="noreferrer">v4 / v5 实赛对照</a><a href="./films/v5-roller-003.mp4" target="_blank" rel="noreferrer">v5 原陪练对照场</a><a href="#jump-trial">三种起跳侧面回放</a><a href="#contact-v4">三人侧撞救步</a>
+        <a href="./films/v4-roller-003.mp4" target="_blank" rel="noreferrer">v4 滚筒全场</a>
+        <a href="./films/v4-bridge-004-brake.mp4" target="_blank" rel="noreferrer">07 号急停折返</a>
+        <a href="#contact-trial">v3 同砖对照</a><a href="./films/physics-bridge.mp4" target="_blank" rel="noreferrer">v3 窄桥全场</a><a href="./films/bridge-050.mp4" target="_blank" rel="noreferrer"><Icon name="film" size={15}/> v2 窄桥 050</a>
         <a href="./films/ep01-057.mp4" target="_blank" rel="noreferrer"><Icon name="film" size={15}/> 初届 057 短片</a></div>
       </div>
       <div className="watch-grid">
@@ -203,8 +210,23 @@ function Show({
             >
               本局选手
             </button>
+            {replay?.stepHz && <button aria-pressed={tab==="actions"} onClick={()=>setTab("actions")}>战术统计</button>}
           </div>
-          {tab === "rank" ? (
+          {counts && frame ? (
+            <div className="action-panel">
+              <p>截至 {(tick/(replay?.stepHz||60)).toFixed(2)} 秒 · 场上实际动作</p>
+              <table aria-label="逐席战术统计">
+                <thead><tr><th>席位</th><th>跳</th><th>扑</th><th>撞</th><th>抓</th><th>救稳</th></tr></thead>
+                <tbody>{frame.players.map(p=>{
+                  const row=counts[p.seat];
+                  return <tr key={p.seat} className={p.alive?"":"eliminated"}>
+                    <th scope="row"><i style={{background:palette[p.bot].color}}/>{String(p.seat+1).padStart(2,"0")} {palette[p.bot].name}</th>
+                    <td>{row.jump}</td><td>{row.dive}</td><td>{row.collision}</td><td>{row.grab}</td><td>{row.recover}</td></tr>;
+                })}</tbody>
+              </table>
+              <p>碰撞双方各记一次。抓取与救步只计成功。</p>
+            </div>
+          ) : tab === "rank" ? (
             <>
               <div className="rank-head">
                 <span>策略 / 排名</span>
@@ -223,7 +245,7 @@ function Show({
                       <Bean color={palette[s.bot].color} />
                     </span>
                     <div className="person">
-                      <strong>{palette[s.bot].name}</strong>
+                      <strong>{palette[s.bot].name}{!base && season.bots.find(b=>b.id===s.bot)?.kind==="baseline"?" · 陪练":""}</strong>
                       <small>{palette[s.bot].tag}</small>
                     </div>
                     <div className="score">
@@ -263,8 +285,9 @@ function Show({
                 <div key={p.seat} className={p.alive ? "" : "out"}>
                   <b>{String(p.seat + 1).padStart(2, "0")}</b>
                   <i style={{ background: palette[p.bot].color }} />
-                  <strong>{palette[p.bot].name}</strong>
-                  <span>{p.alive ? layerNames[p.layer] : "已淘汰"}</span>
+                  <div className="person"><strong>{palette[p.bot].name}</strong>
+                  {seatInput.has(p.seat)&&<small>输入于 {seatInput.get(p.seat)}</small>}</div>
+                  <span>{p.alive ? (p.grounded===false?"腾空":replay?.mode==="roller"?"筒面":layerNames[p.layer]) : "已淘汰"}</span>
                 </div>
               ))}
             </div>
@@ -274,11 +297,10 @@ function Show({
               <Icon name="pulse" size={16} /> 场内快讯
             </h3>
             {recent.length ? (
-              recent.map(({ tick: t, e }, i) => (
+              recent.map(({ tick: t, line }, i) => (
                 <p key={i}>
                   <b>T{t}</b>
-                  {String((e.seat ?? 0) + 1).padStart(2, "0")} 号
-                  {e.type === "out" ? "已淘汰" : "落入" + layerNames[e.to!]}
+                  {line}
                 </p>
               ))
             ) : (

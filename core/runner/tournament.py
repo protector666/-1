@@ -13,6 +13,7 @@ from collections import Counter
 from core.adapters.bot_process import BotProcess
 from core.registry import ROOT, discover, entrants, game_module, read_json, write_json
 from core.scoring.ratings import score
+from .ledger import provenance, save_inputs, snapshot_characters
 
 
 def digest(paths, base):
@@ -24,24 +25,28 @@ def digest(paths, base):
     return h.hexdigest()
 
 
-def match(module, roster, game_id, version, seed, order, number, mode=None):
+def bot_digest(path):
+    local = [p for p in path.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    return digest(local+list(path.parent.glob("*.py")),path.parent)
+
+
+def match(module, roster, game_id, version, seed, order, number, mode=None, *, port_factory=BotProcess):
     engine = module.Engine(seed, order, mode=mode) if mode else module.Engine(seed, order)
-    ports = [BotProcess(*roster[bot]) for bot in order]
+    ports = [port_factory(*roster[bot]) for bot in order]
     frames = [dict(**engine.frame(), events=[], actions={})]
     errors = Counter()
+    decision_seats = getattr(engine,"decision_seats",None)
     try:
         while not engine.done:
-            observed = engine.observation()
+            seats = decision_seats() if decision_seats else [p["seat"] for p in engine.frame()["players"] if p["alive"]]
+            observed = engine.observation() if seats else None
             actions, faults = {}, {}
-            for p in observed["players"]:
-                seat = p["seat"]
-                if p["alive"]:
-                    action, error = ports[seat].decide({**observed, "you":seat})
-                    if not module.validate(action, p):
-                        action, error = {"type":"STAY"}, "invalid_action"
-                    actions[seat] = action
-                    if error:
-                        faults[seat] = error
+            for seat in seats:
+                action, error = ports[seat].decide({**observed, "you":seat})
+                if not module.validate(action,observed["players"][seat]):
+                    action,error={"type":"STAY"},"invalid_action"
+                actions[seat]=action
+                if error:faults[seat]=error
             events = engine.step(actions, faults)
             errors.update(e["reason"] for e in events if e["type"] == "fault")
             frames.append(dict(**engine.frame(), events=events, actions=actions))
@@ -54,21 +59,45 @@ def match(module, roster, game_id, version, seed, order, number, mode=None):
               "marks":marks,"tags":list(dict.fromkeys(m["tag"] for m in marks))}
     if "mode" in frames[0]:
         record["mode"] = frames[0]["mode"]
-    return record, {"schema":1, **record, "frames":frames}
+    if "stepHz" in frames[0]:
+        record["stepHz"]=frames[0]["stepHz"]
+    return record, {"schema":2 if "stepHz" in record else 1, **record, "frames":frames}
 
 
-def run(key, matches=60, workers=4, seed=1001, players=None, keep=10, mode=None):
+def select_roster(folder, bot_ids=None, entrants_only=False):
+    available = {b["id"]:(path,b) for path,b in entrants(folder)}
+    if bot_ids is not None:
+        if len(set(bot_ids)) != len(bot_ids):
+            raise ValueError("名单中存在重复的 Bot ID")
+        missing = set(bot_ids) - available.keys()
+        if missing:
+            raise ValueError("未知选手 " + ", ".join(sorted(missing)))
+        ids = sorted(bot_ids)
+    else:
+        ids = sorted(key for key,(_,b) in available.items() if not b.get("optIn"))
+    if entrants_only:
+        if bot_ids and any(available[key][1].get("kind") != "entrant" for key in ids):
+            raise ValueError("纯参赛名单不能包含陪练")
+        ids = [key for key in ids if available[key][1].get("kind") == "entrant"]
+    if not ids:
+        raise ValueError("没有符合条件的参赛 Bot")
+    return {key:available[key] for key in ids}
+
+
+def run(key, matches=60, workers=4, seed=1001, players=None, keep=10, mode=None,
+        *, bot_ids=None, entrants_only=False):
     folder, info = discover()[key]
     if info["status"] != "active":
         raise ValueError("该游戏尚未启用")
-    players = info["defaultPlayers"] if players is None else players
+    roster = select_roster(folder,bot_ids,entrants_only)
+    if players is None:
+        players = min(len(roster),info["maxPlayers"]) if entrants_only else info["defaultPlayers"]
+    if entrants_only and players > len(roster):
+        raise ValueError("纯参赛模式每名选手每局只能占一席")
     if not (1 <= matches <= 100000 and 1 <= workers <= 32 and 1 <= keep <= matches):
         raise ValueError("请检查比赛数、并发数及回放数")
     if not info["minPlayers"] <= players <= info["maxPlayers"]:
         raise ValueError("参赛人数超出游戏范围")
-    roster = {b["id"]:(path,b) for path,b in entrants(folder)}
-    if not roster:
-        raise ValueError("没有参赛 Bot")
     ids = sorted(roster)
     module = game_module(info)
     mode = mode or info.get("defaultMode")
@@ -91,6 +120,7 @@ def run(key, matches=60, workers=4, seed=1001, players=None, keep=10, mode=None)
         records, picks = [], []
         with ThreadPoolExecutor(max_workers=workers) as pool:
             for record,replay in pool.map(play,range(matches)):
+                save_inputs(stage,replay)
                 records.append(record)
                 priority = (len(record["tags"]), sum(m["tag"] != "终局定格" for m in record["marks"]),
                             -len(record["faults"]), record["id"])
@@ -102,17 +132,24 @@ def run(key, matches=60, workers=4, seed=1001, players=None, keep=10, mode=None)
         write_json(stage/"leaderboard.json",score(records))
         write_json(stage/"replays.json",[{"id":r["id"],"seed":r["seed"],"ticks":r["ticks"],
                    "tags":r["tags"],"winner":r["standings"][0]["bot"]} for _,r in picks])
+        characters = snapshot_characters(stage,[meta for _,meta in roster.values()])
         for _,r in picks:
-            write_json(stage/"replays"/(r["id"]+".json"),r)
+            r["characters"] = characters
+            path=stage/"replays"/(r["id"]+".json")
+            if r["schema"]>=2:
+                path.parent.mkdir(exist_ok=True,parents=True)
+                payload=json.dumps(r,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
+                path.with_suffix(".json.gz").write_bytes(gzip.compress(payload,compresslevel=5,mtime=0))
+            else:write_json(path,r)
         code_files = [p for p in folder.rglob("*") if p.is_file() and "results" not in p.relative_to(folder).parts
                       and "__pycache__" not in p.parts]
         bots = []
         for path, meta in roster.values():
-            files = [p for p in path.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
-            bots.append({**meta,"sha256":digest(files,path)})
+            bots.append({**meta,"sha256":bot_digest(path)})
         meta = {"schema":1,"game":key,"version":info["version"],"matches":matches,"players":players,
                 "baseSeed":seed,"replayCount":len(picks),"bots":bots,"python":platform.python_version(),
-                "sourceCommit":os.environ.get("GITHUB_SHA"),"gameHash":digest(code_files,folder),
+                **provenance(), "gameHash":digest(code_files,folder),
+                "characters":characters,"inputSchema":1,"botHashSchema":2,
                 "runnerHash":digest((ROOT/"core").rglob("*.py"),ROOT),
                 "faults":dict(sum((Counter(g["faults"]) for g in records),Counter()))}
         if mode:
@@ -152,7 +189,8 @@ def catalog():
         for path in archives(folder):
             entry = read_json(path/"season.json")
             history.append({"season":path.name, **{k:entry[k] for k in ("version","matches","replayCount","baseSeed")},
-                            "mode":entry.get("mode","classic")})
+                            "mode":entry.get("mode","classic"),
+                            "replayGzip":any((path/"replays").glob("*.json.gz"))})
         games.append({**info,"seasons":history,"season":season.name if season else None,"matches":meta.get("matches",0),
                       "botCount":len(meta.get("bots",entrants(folder))),"replayCount":meta.get("replayCount",0)})
     return games

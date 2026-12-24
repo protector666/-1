@@ -11,8 +11,9 @@ export type Game = {
   botCount: number;
   replayCount: number;
   defaultPlayers: number;
+  replayGzip?:boolean;
   modes?: Record<string,string>;
-  seasons?: {season:string;version:string;mode:string;matches:number;replayCount:number;baseSeed:number}[];
+  seasons?: {season:string;version:string;mode:string;matches:number;replayCount:number;baseSeed:number;replayGzip?:boolean}[];
 };
 export type Character = {
   id: string;
@@ -20,6 +21,10 @@ export type Character = {
   color: string;
   tag: string;
   number?: string;
+  model?: string;
+  asset?: string;
+  modelUrl?: string;
+  outfit?: import("./renderers/s4Cast").Outfit;
 };
 export type Bot = {
   id: string;
@@ -28,7 +33,7 @@ export type Bot = {
   character?: string;
   model?: string;
 };
-export type Season = { bots: Bot[]; players: number; baseSeed: number };
+export type Season = { characters?: Palette; bots: Bot[]; players: number; baseSeed: number };
 export type Standing = {
   bot: string;
   elo: number;
@@ -51,6 +56,8 @@ export type Player = {
   r: number;
   layer: number;
   alive: boolean;
+  grounded?:boolean;
+  stagger?:number;
   cd: number;
   out: number | null;
   reason: string | null;
@@ -68,11 +75,17 @@ export type Frame = {
   mode?:string;
   tick: number;
   tiles: string[];
+  iceStep?:number;
+  drumSpeed?:number;
   players: Player[];
   events: Event[];
   actions: Record<string, { type?: string } | null>;
 };
 export type Replay = Pick & {
+  characters?: Palette;
+  stepHz?:number;
+  trial?:boolean;
+  sideView?:boolean;
   mode?:string;
   version:string;
   game: string;

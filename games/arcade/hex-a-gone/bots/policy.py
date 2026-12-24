@@ -1,5 +1,6 @@
 """Shared input decoding and geometry for the four house competitors."""
 import json
+import math
 import random
 import sys
 
@@ -27,8 +28,61 @@ def region(index, row, blocked):
     return size
 
 
+def steer(style, obs, me):
+    if me["held"] or me["recovery"]:return {"type":"STAY"}
+    layer=max(0,me["layer"])
+    terrain=obs["tiles"][layer]
+    drum=obs["mode"]=="roller"
+    # Unroll the crown of the drum for route selection; the referee resolves contacts in 3-D.
+    x=me["x"]
+    z=(math.atan2(me["z"],me["y"])-obs["drumAngle"])*11*1.5/(2*math.pi) if drum else me["z"]
+    rivals=[p for p in obs["players"] if p["alive"] and p["seat"]!=me["seat"] and p["layer"]==layer]
+    can_jump=me["canJump"] and not me["cd"]
+    candidates=[]
+    for direction in range(6):
+        angle=-direction*math.pi/3
+        dx,dz=math.cos(angle),math.sin(angle)
+        if me["grabEnabled"] and not me["grabCd"] and style=="island_cutter":
+            for other in rivals:
+                rx,rz=other["x"]-x,other["z"]-me["z"]
+                d=math.hypot(rx,rz)
+                if .01<d<1.02 and rx*dx+rz*dz>d*.80 and not other["grabCd"]:
+                    return {"type":"GRAB","dir":direction}
+        for kind,reach in (("MOVE",1.15),("JUMP",2.6),("DIVE",3.3)):
+            if kind!="MOVE" and not can_jump:continue
+            tx,tz=x+dx*reach,z+dz*reach
+            r=round(tz/1.5)
+            if drum:r=(r+5)%11-5
+            q=round(tx/1.73205-r/2)
+            index=INDEX.get((q,r))
+            if index is None:continue
+            value=int(terrain[index])
+            clearance=sum(terrain[j]!="0" for j in NEIGHBORS[index])
+            alignment=(dx*me["vx"]+dz*me["vz"])*.24
+            score=value*3+clearance*.28+alignment
+            if drum:score-=abs(math.sin(obs["drumAngle"]+2*math.pi*r/11+.12))*6
+            if kind!="MOVE":score-=1.4 if kind=="JUMP" else 2.4
+            bias=math.sin(obs["seed"]+me["seat"]*7+direction*13+obs["tick"]//60)
+            if style=="random_walker":score+=bias*1.2
+            if style=="space_maximizer":score+=clearance*.5
+            if style=="edge_conserver":score+=max(abs(q),abs(r),abs(q+r))*.48
+            if style=="island_cutter" and rivals:
+                score-=min(5,min(math.hypot(tx-p["x"],me["z"]+dz*reach-p["z"]) for p in rivals))*.45
+            candidates.append((score+bias*.03,direction,kind))
+    if not candidates:return {"type":"STAY"}
+    _,direction,kind=max(candidates)
+    return {"type":kind,"dir":direction}
+
+
 def decide(style, obs):
     me = obs["players"][obs["you"]]
+    if obs["protocol"] in (5,6):
+        if __package__:
+            from .tactics import play
+        else:
+            from tactics import play
+        return play(style, obs)
+    if obs["protocol"] in (3,4):return steer(style,obs,me)
     q,r,z = me["q"],me["r"],me["layer"]
     if me.get("recovery"):
         return {"type":"STAY"}
